@@ -3,7 +3,7 @@ import { errorMessage } from '../lib/api'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { theme } from '../theme'
-import { ShieldCheck } from 'lucide-react'
+import logo from '../assets/logo.png'
 import { authAPI } from '../lib/endpoints'
 import useAuthStore from '../stores/authStore'
 
@@ -75,7 +75,7 @@ export default function LoginPage() {
           padding: 28,
         }}
       >
-        <ShieldCheck size={22} color={theme.textMuted} style={{ display: 'block', margin: '0 auto 14px' }} />
+        <img src={logo} alt="" width={56} height={56} style={{ display: 'block', margin: '0 auto 14px' }} />
         <h1 style={{ fontSize: 20, fontWeight: 600, color: theme.text, margin: '0 0 6px', textAlign: 'center' }}>
           AegisNexus
         </h1>

@@ -97,7 +97,7 @@ export default function ModulesApp() {
       <div className="mx-auto flex w-full max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Modül menüsü" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}>{menuOpen?<X/>:<Menu/>}</Button>
         <Link to="/" className="flex items-center gap-2 text-foreground no-underline">
-          <img src={logo} alt="" width="22" height="22" style={{ filter:"grayscale(1) brightness(1.4)" }}/>
+          <img src={logo} alt="" width="28" height="28" className="shrink-0"/>
           <span className="text-[15px] font-semibold tracking-tight">AegisNexus</span>
         </Link>
         <nav className="ml-auto hidden items-center gap-1 sm:flex">
