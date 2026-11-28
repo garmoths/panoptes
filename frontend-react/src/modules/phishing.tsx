@@ -522,7 +522,7 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
 
           {/* Autocomplete Dropdown — outside overflow:hidden parent */}
           <AnimatePresence>
-            {showDropdown && searchResults.length > 0 && (
+            {showDropdown && url.trim().length >= 3 && searchResults.length > 0 && (
               <motion.div
                 initial={{ opacity:0, y:-6 }}
                 animate={{ opacity:1, y:0 }}
