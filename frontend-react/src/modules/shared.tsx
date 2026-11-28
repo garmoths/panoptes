@@ -29,8 +29,8 @@ function Toast({ message, type='success', visible }: { message: string; type?: '
     <AnimatePresence>
       {visible && (
         <motion.div role="status" key="toast"
-          initial={{ opacity:0, y:16, scale:0.96 }} animate={{ opacity:1, y:0, scale:1 }} exit={{ opacity:0, y:8, scale:0.98 }}
-          transition={{ type:'spring', stiffness:460, damping:34 }}
+          initial={{ opacity:0, y:6 }} animate={{ opacity:1, y:0 }} exit={{ opacity:0 }}
+          transition={{ duration:0.15 }}
           className="panel"
           style={{ position:'fixed', bottom:24, right:24, zIndex:9999, padding:'12px 16px 12px 14px', color:theme.text, fontWeight:500, fontSize:14,
             boxShadow:'0 24px 60px -24px rgba(0,0,0,0.9)', display:'flex', alignItems:'center', gap:10, maxWidth:420 }}>
@@ -44,7 +44,7 @@ function StatusDot({ active }: { active: boolean }) {
   return <span style={{ display:'inline-block', width:8, height:8, borderRadius:'50%', background:active?theme.success:theme.danger, marginRight:6 }} />
 }
 function Card({ children, style, className, ...props }: { children?: ReactNode; style?: CSSProperties } & HTMLAttributes<HTMLDivElement>) {
-  return <div className={['panel', className].filter(Boolean).join(' ')} style={{ borderRadius:16, padding:24, boxShadow:theme.cardShadow, ...style }} {...props}>{children}</div>
+  return <div className={['panel', className].filter(Boolean).join(' ')} style={{ borderRadius:12, padding:20, ...style }} {...props}>{children}</div>
 }
 // Değer değiştiğinde mevcut sayıdan yenisine yumuşakça sayar.
 function useTweened(target: number, duration = 0.9): number {
@@ -63,9 +63,9 @@ function useTweened(target: number, duration = 0.9): number {
   return reduce ? target : value
 }
 
+// Sayılar sabit gösterilir; sayma efekti yok (bkz. aegis-frontend skill).
 function CountUp({ end }: { end: number | string }) {
-  const v = useTweened(Number(end) || 0)
-  return <>{Math.round(v).toLocaleString('tr-TR')}</>
+  return <>{(Number(end) || 0).toLocaleString('tr-TR')}</>
 }
 function IkBolt({ size=16, color='currentColor' }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -140,19 +140,12 @@ function RiskGauge({ score, label, showPercentage = false, size = 'md', safetyMo
   const c = 2 * Math.PI * radius
   const o = c - (Math.min(displayScore, 100) / 100) * c
   const color = safetyMode
-    ? (score > 75 ? theme.success : score > 50 ? theme.primary : score > 25 ? theme.warning : theme.danger)
-    : (score > 75 ? theme.danger : score > 50 ? theme.warning : score > 25 ? theme.primary : theme.success)
+    ? (score > 75 ? theme.success : score > 50 ? theme.info : score > 25 ? theme.warning : theme.danger)
+    : (score > 75 ? theme.danger : score > 50 ? theme.warning : score > 25 ? theme.info : theme.success)
   const center = width / 2
-  const ticks = Array.from({ length: 40 }, (_, i) => i)
 
   return <div style={{ display:'inline-flex', flexDirection:'column', alignItems:'center' }}>
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow:'visible', filter:`drop-shadow(0 0 14px ${color}55)` }}>
-      {ticks.map(i => {
-        const ang = (i / ticks.length) * Math.PI * 2 - Math.PI / 2
-        const r1 = radius + stroke / 2 + 4, r2 = r1 + (i % 5 === 0 ? 5 : 2.5)
-        return <line key={i} x1={center + Math.cos(ang) * r1} y1={center + Math.sin(ang) * r1} x2={center + Math.cos(ang) * r2} y2={center + Math.sin(ang) * r2}
-          stroke={i / ticks.length * 100 <= displayScore ? color : theme.border} strokeWidth={1} strokeLinecap="round" opacity={i % 5 === 0 ? 0.9 : 0.55} />
-      })}
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow:'visible' }}>
       <circle cx={center} cy={center} r={radius} fill="none" stroke={theme.border} strokeWidth={stroke}/>
       <circle
         cx={center} cy={center} r={radius} fill="none" stroke={color} strokeWidth={stroke}
@@ -160,11 +153,11 @@ function RiskGauge({ score, label, showPercentage = false, size = 'md', safetyMo
         transform={`rotate(-90 ${center} ${center})`}
         strokeLinecap="round"
       />
-      <text x={center} y={center} textAnchor="middle" dominantBaseline="central" fill={theme.text} fontSize={fontSize} fontWeight="600" fontFamily="Space Grotesk, Geist, sans-serif">
+      <text x={center} y={center} textAnchor="middle" dominantBaseline="central" fill={theme.text} fontSize={fontSize} fontWeight="600" fontFamily="Geist, sans-serif" style={{ fontVariantNumeric:"tabular-nums" }}>
         {showPercentage ? `${displayScore}%` : displayScore}
       </text>
     </svg>
-    <p style={{ fontSize: 10.5, color:theme.textMuted, marginTop:14, fontWeight:500, fontFamily:theme.mono, letterSpacing:'0.14em', textTransform:'uppercase' }}>{label}</p>
+    <p style={{ fontSize: 12, color:theme.textMuted, marginTop:10, fontWeight:500 }}>{label}</p>
   </div>
 }
 

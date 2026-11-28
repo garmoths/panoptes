@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { theme } from '../theme'
 import { ShieldCheck } from 'lucide-react'
-import { BorderBeam } from '../components/ui/border-beam'
 import { authAPI } from '../lib/endpoints'
 import useAuthStore from '../stores/authStore'
 
@@ -66,34 +65,28 @@ export default function LoginPage() {
       padding: 24,
     }}>
       <motion.div
-        initial={{ opacity: 0, y: 16, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="panel panel-corners"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2 }}
+        className="panel"
         style={{
-          width: '100%', maxWidth: 440,
+          width: '100%', maxWidth: 400,
           borderRadius: theme.radius.lg,
-          padding: 36,
-          boxShadow: '0 40px 120px -50px rgba(242,106,46,0.45)',
+          padding: 28,
         }}
       >
-        <BorderBeam size={140} duration={10} colorFrom="#f26a2e" colorTo="#ffb15c" />
-        <div style={{ display: 'grid', placeItems: 'center', width: 52, height: 52, margin: '0 auto 18px', borderRadius: 14,
-          border: `1px solid ${theme.primary}55`, background: theme.primaryDim, boxShadow: theme.glow }}>
-          <ShieldCheck size={24} color={theme.primary} />
-        </div>
-        <p className="eyebrow" style={{ textAlign: 'center' }}>Güvenli erişim</p>
-        <h1 style={{ fontSize: 28, fontWeight: 600, color: theme.text, margin: '10px 0 8px', textAlign: 'center' }}>
+        <ShieldCheck size={22} color={theme.textMuted} style={{ display: 'block', margin: '0 auto 14px' }} />
+        <h1 style={{ fontSize: 20, fontWeight: 600, color: theme.text, margin: '0 0 6px', textAlign: 'center' }}>
           AegisNexus
         </h1>
-        <p style={{ color: theme.textMuted, fontSize: 14, margin: '0 0 28px', textAlign: 'center' }}>
+        <p style={{ color: theme.textMuted, fontSize: 13, margin: '0 0 24px', textAlign: 'center' }}>
           Phishing keşif ve analiz platformu
         </p>
 
         {/* Mode toggle */}
         <div style={{
           display: 'flex', marginBottom: 24,
-          background: theme.surface, borderRadius: theme.radius.sm,
+          background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: theme.radius.sm,
           padding: 3,
         }}>
           {['login', 'register'].map(m => (
@@ -104,13 +97,13 @@ export default function LoginPage() {
               style={{
                 flex: 1, padding: '8px 0', position: 'relative',
                 background: 'transparent',
-                color: mode === m ? theme.bgDeep : theme.textMuted,
+                color: mode === m ? theme.text : theme.textMuted,
                 border: 'none', borderRadius: theme.radius.sm,
                 fontWeight: 600, fontSize: 13, cursor: 'pointer',
                 transition: 'color 0.2s',
               }}
             >
-              {mode === m && <motion.span layoutId="login-mode-pill" transition={{ type: 'spring', stiffness: 500, damping: 38 }} style={{ position: 'absolute', inset: 0, background: theme.gradientPrimary, borderRadius: theme.radius.sm }} />}
+              {mode === m && <motion.span layoutId="login-mode-pill" transition={{ duration: 0.18, ease: theme.ease.out }} style={{ position: 'absolute', inset: 0, background: theme.surface2, border: `1px solid ${theme.border}`, borderRadius: 6 }} />}
               <span style={{ position: 'relative' }}>{m === 'login' ? 'Giriş' : 'Kayıt'}</span>
             </button>
           ))}
@@ -138,25 +131,25 @@ export default function LoginPage() {
         {mode === 'register' ? (
           <form onSubmit={handleRegister}>
             <label style={{ display: 'block', marginBottom: 16 }}>
-              <span style={{ color: theme.textMuted, fontSize: 10.5, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.16em', fontFamily: theme.mono }}>Email</span>
+              <span style={{ color: theme.textMuted, fontSize: 12, fontWeight: 500 }}>Email</span>
               <input
                 type="email" value={email} onChange={e => setEmail(e.target.value)} required
                 placeholder="ornek@email.com"
                 style={{
                   width: '100%', padding: '10px 14px', marginTop: 6,
-                  background: 'rgba(9,8,7,0.6)', border: `1px solid ${theme.border}`,
+                  background: '#09090b', border: `1px solid ${theme.border}`,
                   borderRadius: theme.radius.sm, color: theme.text, fontSize: 14, outline: 'none',
                 }}
               />
             </label>
             <label style={{ display: 'block', marginBottom: 20 }}>
-              <span style={{ color: theme.textMuted, fontSize: 10.5, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.16em', fontFamily: theme.mono }}>Ad Soyad</span>
+              <span style={{ color: theme.textMuted, fontSize: 12, fontWeight: 500 }}>Ad Soyad</span>
               <input
                 type="text" value={fullName} onChange={e => setFullName(e.target.value)}
                 placeholder="Ad Soyad"
                 style={{
                   width: '100%', padding: '10px 14px', marginTop: 6,
-                  background: 'rgba(9,8,7,0.6)', border: `1px solid ${theme.border}`,
+                  background: '#09090b', border: `1px solid ${theme.border}`,
                   borderRadius: theme.radius.sm, color: theme.text, fontSize: 14, outline: 'none',
                 }}
               />
@@ -173,25 +166,25 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={handleLogin}>
             <label style={{ display: 'block', marginBottom: 16 }}>
-              <span style={{ color: theme.textMuted, fontSize: 10.5, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.16em', fontFamily: theme.mono }}>Email</span>
+              <span style={{ color: theme.textMuted, fontSize: 12, fontWeight: 500 }}>Email</span>
               <input
                 type="email" value={email} onChange={e => setEmail(e.target.value)} required
                 placeholder="ornek@email.com"
                 style={{
                   width: '100%', padding: '10px 14px', marginTop: 6,
-                  background: 'rgba(9,8,7,0.6)', border: `1px solid ${theme.border}`,
+                  background: '#09090b', border: `1px solid ${theme.border}`,
                   borderRadius: theme.radius.sm, color: theme.text, fontSize: 14, outline: 'none',
                 }}
               />
             </label>
             <label style={{ display: 'block', marginBottom: 20 }}>
-              <span style={{ color: theme.textMuted, fontSize: 10.5, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.16em', fontFamily: theme.mono }}>API Key</span>
+              <span style={{ color: theme.textMuted, fontSize: 12, fontWeight: 500 }}>API Key</span>
               <input
                 type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} required
                 placeholder="aeg_..."
                 style={{
                   width: '100%', padding: '10px 14px', marginTop: 6,
-                  background: 'rgba(9,8,7,0.6)', border: `1px solid ${theme.border}`,
+                  background: '#09090b', border: `1px solid ${theme.border}`,
                   borderRadius: theme.radius.sm, color: theme.text, fontSize: 14, outline: 'none',
                   fontFamily: 'monospace',
                 }}
@@ -207,7 +200,7 @@ export default function LoginPage() {
             </button>
           </form>
         )}
-        <p style={{marginTop:22,textAlign:'center',fontSize:13}}><Link to="/recovery" style={{color:theme.primary,textDecoration:'none'}}>Anahtarımı kaybettim →</Link></p>
+        <p style={{marginTop:22,textAlign:'center',fontSize:13}}><Link to="/recovery" style={{color:theme.textMuted,textDecoration:'underline',textUnderlineOffset:3}}>Anahtarımı kaybettim →</Link></p>
       </motion.div>
     </div>
   )

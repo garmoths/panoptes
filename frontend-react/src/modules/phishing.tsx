@@ -1,9 +1,7 @@
 import { apiFetch as fetch } from '../lib/api'
-import { useState, useEffect, useRef, useCallback, type MouseEvent, type CSSProperties } from 'react'
+import { useState, useEffect, useRef, useCallback, type MouseEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { emitEvent } from '../stores/eventBus'
-import { BorderBeam } from '../components/ui/border-beam'
-import SpotlightCard from '../components/SpotlightCard'
 import { IkLink2, IkShieldDoc, IkGlobe2, IkBolt, IkSearch, IkScope, IkCamera, theme, Card, RiskGauge, IkAlert, IkWarn, IkCheck2, IkRadar, IkGrid, IkMonitor, IkClipboard, useWindowWidth, API, Toast, IkChart, CountUp, StatusDot, normalizeStatus } from './shared.jsx'
 
 import type { ModuleScreenProps } from '../ModulesApp'
@@ -74,7 +72,7 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
   }
 
   return (
-  <motion.div initial={{opacity:0,y:30}} animate={{opacity:1,y:0}} transition={{duration:0.4,ease:theme.ease.out}} style={{marginBottom:48}}>
+  <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{marginBottom:48}}>
     {/* Hero Result Card */}
     {(() => { const safetyScore = result.safety_score ?? result.score ?? 0; return (
     <Card style={{background:'rgba(255,255,255,0.03)',border:`1px solid ${safetyScore<50?theme.accent+'40':theme.primary+'40'}`,marginBottom:24}}>
@@ -84,7 +82,7 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
           <RiskGauge score={safetyScore} label="Güvenilirlik Skoru" size="lg" safetyMode={true}/>
           <span style={{padding:'8px 20px',borderRadius:'24px',fontSize:14,fontWeight:600,background:safetyScore<50?theme.accentDim:theme.primaryDim,color:safetyScore<50?theme.accent:theme.primary}}>{result.risk_level||'Bilinmiyor'}</span>
           {screenshotB64&&(
-            <motion.button type="button" aria-label="Ekran görüntüsünü büyüt" initial={{opacity:0,scale:0.9}} animate={{opacity:1,scale:1}} transition={{delay:0.3,duration:0.4}} style={{position:'relative',cursor:'zoom-in',padding:0,border:0,background:'none'}} onClick={openScreenshot}>
+            <motion.button type="button" aria-label="Ekran görüntüsünü büyüt" initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{position:'relative',cursor:'zoom-in',padding:0,border:0,background:'none'}} onClick={openScreenshot}>
               <img src={`data:image/png;base64,${screenshotB64}`} alt="Taranan sitenin ekran görüntüsü" style={{width:200,height:'auto',maxHeight:150,objectFit:'cover',borderRadius:theme.radius.md,border:`1px solid ${theme.border}`,boxShadow:'0 1px 2px rgba(0,0,0,0.3)',opacity:0.9,transition:'opacity 0.3s ease'}} onMouseEnter={e=>{e.currentTarget.style.opacity='1'}} onMouseLeave={e=>{e.currentTarget.style.opacity='0.9'}}/>
               <span style={{position:'absolute',bottom:6,right:6,padding:'3px 8px',borderRadius:6,fontSize:9,fontWeight:600,background:'rgba(0,0,0,0.7)',color:theme.primary,display:'flex',alignItems:'center',gap:4}}><IkSearch size={9} color={theme.primary}/> BÜYÜT</span>
             </motion.button>
@@ -109,7 +107,7 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
                   const mainText=techMatch?techMatch[1].trim()+techMatch[3]:stripped
                   const techNote=techMatch?techMatch[2]:null
                   return (
-                    <motion.div key={i} initial={{opacity:0,x:-10}} animate={{opacity:1,x:0}} transition={{delay:0.08+i*0.03,duration:0.28}}
+                    <motion.div key={i} initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }}
                       style={{padding:'9px 12px',background:isDanger?'rgba(255,0,64,0.08)':isWarn?'rgba(255,193,7,0.06)':isSafe?'rgba(34,197,94,0.05)':theme.primaryDim,borderRadius:8,border:`1px solid ${isDanger?theme.accent+'33':isWarn?theme.warning+'2e':isSafe?theme.success+'26':theme.border}`,display:'flex',alignItems:'flex-start',gap:9}}
                     >
                       <span style={{flexShrink:0,marginTop:2}}><DetailIcon size={13} color={iconColor}/></span>
@@ -129,16 +127,16 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
     )})()}
 
     {/* Threat Intel Source Cards */}
-    <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:0.1,duration:0.35}} style={{marginBottom:24}}>
+    <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{marginBottom:24}}>
       <p style={{fontSize:13,fontWeight:600,color:theme.textMuted,marginBottom:16,display:'flex',alignItems:'center',gap:7}}><IkRadar size={13} color={theme.textMuted}/> Tehdit İstihbaratı Kaynakları</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(220px, 1fr))',gap:12}}>
-        {srcCards.map((src,i)=>{
+        {srcCards.map(src=>{
           const hasData=src.hasDataOverride||(src.data&&(src.data.available!==false||src.isBad||src.isClean))
           const statusColor=src.isBad?theme.accent:src.isClean?theme.success:theme.textMuted
           const bgColor=src.isBad?'rgba(255,0,64,0.06)':src.isClean?'rgba(34,197,94,0.06)':'rgba(255,255,255,0.02)'
           const borderColor=src.isBad?theme.accent+'40':src.isClean?theme.success+'40':theme.border
           return (
-            <motion.div key={src.key} initial={{opacity:0,y:15}} animate={{opacity:1,y:0}} transition={{delay:0.15+i*0.04,duration:0.3}} style={{padding:'16px 18px',background:bgColor,border:`1px solid ${borderColor}`,borderRadius:theme.radius.md,position:'relative',overflow:'hidden'}}>
+            <motion.div key={src.key} initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{padding:'16px 18px',background:bgColor,border:`1px solid ${borderColor}`,borderRadius:theme.radius.md,position:'relative',overflow:'hidden'}}>
               <div style={{position:'absolute',top:0,left:0,right:0,height:2,background:statusColor}}/>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
                 <span style={{fontSize:14,fontWeight:600,color:'#fff',display:'flex',alignItems:'center',gap:6}}><src.Icon size={13} color={statusColor}/> {src.name}</span>
@@ -158,14 +156,14 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
 
     {/* Screenshot Threat Indicators */}
     {indicators.length>0&&(
-      <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:0.25,duration:0.35}} style={{marginBottom:24}}>
+      <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{marginBottom:24}}>
         <p style={{fontSize:13,fontWeight:600,color:theme.textMuted,marginBottom:16,display:'flex',alignItems:'center',gap:7}}><IkGrid size={13} color={theme.textMuted}/> Görsel Tehdit İndikatörleri</p>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(280px, 1fr))',gap:10}}>
           {indicators.map((ind: ProviderPayload,j: number)=>{
             const t=ind.type||'visual'
             const IcComp=t==='url'?IkLink2:t==='domain'?IkGlobe2:t==='ip'?IkMonitor:IkScope
             return (
-              <motion.div key={j} initial={{opacity:0,x:-10}} animate={{opacity:1,x:0}} transition={{delay:0.3+j*0.04,duration:0.25}} style={{padding:'12px 16px',background:'rgba(239,68,68,0.06)',border:`1px solid ${theme.accent}30`,borderRadius:theme.radius.md}}>
+              <motion.div key={j} initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{padding:'12px 16px',background:'rgba(239,68,68,0.06)',border:`1px solid ${theme.accent}30`,borderRadius:theme.radius.md}}>
                 <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
                   <IcComp size={14} color={theme.accent}/>
                   <span style={{fontSize:12,fontWeight:600,color:theme.accent}}>{t}</span>
@@ -181,14 +179,14 @@ function PhishingResult({ result, url }: { result: ScanView; url: string }) {
 
     {/* Sources Summary */}
     {result.sources&&Array.isArray(result.sources)&&result.sources.length>0&&(
-      <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:0.3,duration:0.35}}>
+      <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }}>
         <p style={{fontSize:13,fontWeight:600,color:theme.textMuted,marginBottom:16,display:'flex',alignItems:'center',gap:7}}><IkClipboard size={13} color={theme.textMuted}/> Taranan Kaynaklar</p>
         <div style={{display:'flex',flexDirection:'column',gap:6}}>
           {result.sources.map((s: ScanSource,i: number)=>{
             const isFail=typeof s.status==='string'&&(s.status.includes('Başarısız')||s.status.includes('timeout')||s.status.includes('error'))
             const isOk=typeof s.status==='string'&&(s.status.includes('CLEAN')||s.status.includes('SAFE')||s.status.includes('Tamamlandı')||s.status.includes('Ulaşılabilir')||s.status.includes('temiz'))
             return (
-              <motion.div key={i} initial={{opacity:0,x:-10}} animate={{opacity:1,x:0}} transition={{delay:0.3+i*0.03,duration:0.25}} style={{padding:'10px 16px',background:isFail?'rgba(255,0,64,0.06)':isOk?'rgba(34,197,94,0.04)':'rgba(255,255,255,0.03)',borderRadius:10,fontSize:13,display:'flex',gap:10,alignItems:'center',border:`1px solid ${isFail?theme.accent+'33':isOk?theme.success+'26':theme.border}`}}>
+              <motion.div key={i} initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{ duration:0.15 }} style={{padding:'10px 16px',background:isFail?'rgba(255,0,64,0.06)':isOk?'rgba(34,197,94,0.04)':'rgba(255,255,255,0.03)',borderRadius:10,fontSize:13,display:'flex',gap:10,alignItems:'center',border:`1px solid ${isFail?theme.accent+'33':isOk?theme.success+'26':theme.border}`}}>
                 <span style={{color:theme.textMuted}}>Kaynak:</span>
                 <span style={{color:'#fff',fontWeight:600}}>{s.name}</span>
                 <span style={{marginLeft:'auto',color:isFail?theme.danger:isOk?theme.success:theme.textMuted,fontSize:12}}>{s.status}</span>
@@ -441,9 +439,9 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
     
     {/* Hero Section - Main Site Style */}
     <motion.div 
-      initial={{ opacity:0, y:30 }}
-      animate={{ opacity:1, y:0 }}
-      transition={{ duration:0.4, ease:theme.ease.out }}
+      initial={{ opacity:0 }}
+      animate={{ opacity:1 }}
+      transition={{ duration:0.15 }}
       style={{ 
         position:'relative',
         padding:'0 0 8px',
@@ -454,33 +452,29 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
 
         {/* Search Section - Glassmorphism */}
         <motion.div 
-          initial={{ opacity:0, y:30 }}
-          animate={{ opacity:1, y:0 }}
-          transition={{ delay:0.1, duration:0.4, ease:theme.ease.out }}
+          initial={{ opacity:0 }}
+          animate={{ opacity:1 }}
+          transition={{ duration:0.15 }}
           style={{ maxWidth:800, margin:'0 auto', position:'relative', zIndex:200 }}
         >
-          <p className="eyebrow" style={{ marginBottom:12 }}>Hedef adres</p>
-          <div className="panel" style={{ 
-            borderRadius:theme.radius.lg,
-            padding:8,
-            boxShadow:'0 0 0 1px rgba(242,106,46,0.06), 0 30px 80px -40px rgba(242,106,46,0.35)',
-            position:'relative'
-          }}>
-            <BorderBeam size={120} duration={8} colorFrom="#f26a2e" colorTo="#ffb15c" borderWidth={1.5} />
-            <div style={{ display:'flex', gap:12, flexDirection: isMobile ? 'column' : 'row' }}>
+          <label htmlFor="phishing-url" className="section-label" style={{ display:'block', marginBottom:8 }}>Hedef adres</label>
+          <div style={{ position:'relative' }}>
+            <div style={{ display:'flex', gap:8, flexDirection: isMobile ? 'column' : 'row' }}>
               <input 
+                id="phishing-url"
                 value={url} 
                 onChange={e=>setUrl(e.target.value)} 
                 placeholder="https://ornek.com/supheli-link" 
                 style={{ 
                   flex:1, 
                   minWidth:0,
-                  padding:'18px 22px', 
-                  borderRadius:theme.radius.md,
-                  background:'rgba(9,8,7,0.6)',
-                  border:`1px solid ${theme.borderSoft}`,
+                  height:44,
+                  padding:'0 14px', 
+                  borderRadius:theme.radius.sm,
+                  background:theme.surface,
+                  border:`1px solid ${theme.border}`,
                   color:theme.text, 
-                  fontSize:16, 
+                  fontSize:14, 
                   outline:'none',
                   fontFamily:theme.mono,
                   letterSpacing:'0.01em'
@@ -490,31 +484,31 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
               <motion.button 
                 onClick={handleCheck}
                 disabled={checking}
-                whileHover={checking ? undefined : { scale:1.02 }}
-                whileTap={checking ? undefined : { scale:0.97 }}
-                transition={{ duration:0.15 }}
+                whileTap={checking ? undefined : { scale:0.98 }}
+                transition={{ duration:0.12 }}
                 style={{
                   flexShrink:0,
-                  padding:'18px 32px',
-                  borderRadius:theme.radius.md,
+                  height:44,
+                  padding:'0 20px',
+                  justifyContent:'center',
+                  borderRadius:theme.radius.sm,
                   cursor:checking?'not-allowed':'pointer',
-                  fontSize:16,
+                  fontSize:14,
                   fontWeight:600,
-                  background:checking?'#2b2622':theme.gradientPrimary,
-                  color:checking?theme.textMuted:'#1a0e07',
+                  background:checking?theme.surface2:theme.primary,
+                  color:checking?theme.textMuted:theme.bg,
                   border:'none',
                   display:'inline-flex',
                   alignItems:'center',
-                  gap:10,
-                  opacity:checking?0.5:1,
-                  boxShadow:checking?'none':'0 0 30px -8px rgba(242,106,46,0.65)',
-                  transition:'all 0.3s ease'
+                  gap:8,
+                  opacity:checking?0.7:1,
+                  transition:'background-color 0.15s ease'
                 }}
               >
                 {checking ? (
-                  <><motion.span animate={{rotate:360}} transition={{repeat:Infinity,duration:1,ease:'linear'}} style={{display:'inline-flex'}}><IkSearch size={16} color="#888"/></motion.span> Taranıyor...</>
+                  <><motion.span animate={{rotate:360}} transition={{repeat:Infinity,duration:1,ease:'linear'}} style={{display:'inline-flex'}}><IkSearch size={15} color={theme.textMuted}/></motion.span> Taranıyor…</>
                 ) : (
-                  <><IkSearch size={16} color="#000"/> Tara</>
+                  <><IkSearch size={15} color={theme.bg}/> Tara</>
                 )}
               </motion.button>
             </div>
@@ -524,8 +518,8 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
           <AnimatePresence>
             {showDropdown && url.trim().length >= 3 && searchResults.length > 0 && (
               <motion.div
-                initial={{ opacity:0, y:-6 }}
-                animate={{ opacity:1, y:0 }}
+                initial={{ opacity:0 }}
+                animate={{ opacity:1 }}
                 exit={{ opacity:0, y:-6 }}
                 transition={{ duration:0.15, ease:theme.ease.out }}
                 style={{
@@ -578,9 +572,9 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
         {/* Scan History Preview */}
         {scanHistory.length > 0 && (
           <motion.div
-            initial={{ opacity:0, y:20 }}
-            animate={{ opacity:1, y:0 }}
-            transition={{ delay:0.2, duration:0.4, ease:theme.ease.out }}
+            initial={{ opacity:0 }}
+            animate={{ opacity:1 }}
+            transition={{ duration:0.15 }}
             style={{ 
               maxWidth:900, 
               margin:'32px auto 0',
@@ -658,10 +652,10 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
         const StepIcon = activeStep.icon
         return (
           <motion.div
-            initial={{ opacity:0, y:-10 }}
-            animate={{ opacity:1, y:0 }}
+            initial={{ opacity:0 }}
+            animate={{ opacity:1 }}
             exit={{ opacity:0, y:-10 }}
-            transition={{ duration:0.3, ease:theme.ease.out }}
+            transition={{ duration:0.15 }}
             style={{
               maxWidth:900,
               margin:'0 auto 24px',
@@ -696,8 +690,8 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
               <AnimatePresence mode="wait">
                 <motion.p
                   key={activeStep.label}
-                  initial={{ opacity:0, y:4 }}
-                  animate={{ opacity:1, y:0 }}
+                  initial={{ opacity:0 }}
+                  animate={{ opacity:1 }}
                   exit={{ opacity:0, y:-4 }}
                   transition={{ duration:0.25 }}
                   style={{ margin:'0 0 10px', fontSize:12, color:theme.textMuted }}
@@ -746,39 +740,24 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
     {result && <PhishingResult result={result} url={url} />}
 
     {/* Stats Grid */}
-    <motion.div 
-      initial={{ opacity:0, y:20 }}
-      animate={{ opacity:1, y:0 }}
-      transition={{ delay:0.15, duration:0.4, ease:theme.ease.out }}
-      style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(140px, 1fr))', gap:16, marginBottom:48 }}
-    >
+    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:12, marginBottom:32 }}>
       {[
-        { label:'Toplam URL', value:totalUrls, color:theme.primary },
+        { label:'Toplam URL', value:totalUrls, color:theme.text },
         { label:'Phishing', value:phCount, color:theme.danger },
         { label:'Güvenli', value:safeCount, color:theme.success },
-        { label:'Bugün Taranan', value:stats?.stats?.today_scans||0, color:theme.warning }
-      ].map((stat, i) => (
-        <motion.div
-          key={i}
-          initial={{ opacity:0, y:20 }}
-          animate={{ opacity:1, y:0 }}
-          transition={{ delay:0.2 + i * 0.06, duration:0.35, ease:theme.ease.spring }}
-        >
-          <SpotlightCard spotlightColor={stat.color} intensity={0.22} spotlightSize={220} borderGlow={0.5}
-            className="!rounded-2xl !p-5 border border-[color:var(--border)]"
-            style={{ '--spotlight-card-surface':'rgba(21,18,16,0.96)' } as CSSProperties}>
-            <p className="mono-label" style={{ marginBottom:14 }}>{stat.label}</p>
-            <p style={{ fontSize:32, fontWeight:600, color:stat.color, fontFamily:theme.display, letterSpacing:'-0.02em', lineHeight:1 }}><CountUp end={stat.value}/></p>
-            <span aria-hidden="true" style={{ display:'block', height:2, marginTop:16, borderRadius:2, background:`linear-gradient(90deg, ${stat.color}, transparent)`, opacity:0.6 }} />
-          </SpotlightCard>
-        </motion.div>
+        { label:'Bugün taranan', value:stats?.stats?.today_scans||0, color:theme.text }
+      ].map(stat => (
+        <div key={stat.label} className="panel" style={{ padding:'14px 16px' }}>
+          <p className="section-label" style={{ marginBottom:6 }}>{stat.label}</p>
+          <p style={{ fontSize:24, fontWeight:600, color:stat.color, letterSpacing:'-0.01em', lineHeight:1.1, fontVariantNumeric:'tabular-nums' }}><CountUp end={stat.value}/></p>
+        </div>
       ))}
-    </motion.div>
+    </div>
     {/* Latest Phishing Data Table */}
     <motion.div
-      initial={{ opacity:0, y:20 }}
-      animate={{ opacity:1, y:0 }}
-      transition={{ delay:0.2, duration:0.4, ease:theme.ease.out }}
+      initial={{ opacity:0 }}
+      animate={{ opacity:1 }}
+      transition={{ duration:0.15 }}
     >
       <Card>
         <h3 style={{ fontSize:15, fontWeight:600, color:'#fff', marginBottom:16, display:'flex', gap:8, alignItems:'center' }}>
@@ -801,9 +780,9 @@ function PhishingDetector({ initialUrl = '', onClearPrefill }: ModuleScreenProps
               {latestFeeds.map((item,i)=>(
                 <motion.tr 
                   key={item.id||i}
-                  initial={{ opacity:0, y:10 }}
-                  animate={{ opacity:1, y:0 }}
-                  transition={{ delay:0.1 + i * 0.02, duration:0.25, ease:theme.ease.out }}
+                  initial={{ opacity:0 }}
+                  animate={{ opacity:1 }}
+                  transition={{ duration:0.15 }}
                   className="row-hover"
                   style={{ borderBottom:`1px solid ${theme.border}`, cursor:'pointer' }}
                   tabIndex={0}

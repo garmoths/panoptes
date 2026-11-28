@@ -1,7 +1,7 @@
 import { apiFetch as fetch } from '../lib/api'
 import { useState, useEffect, useRef, type ComponentType } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Shield, ShieldAlert, AlertTriangle, Activity, Globe, Search, Copy, Check, Database, Zap, Bug, Mail, Server, Hash, Radio, Eye, BarChart3, Lock, Download } from 'lucide-react'
+import { Shield, ShieldAlert, AlertTriangle, Activity, Search, Copy, Check, Database, Zap, Bug, Mail, Server, Hash, Radio, Eye, BarChart3, Lock, Download } from 'lucide-react'
 import { theme, API, Toast, CountUp, Card } from './shared'
 import { emitEvent } from '../stores/eventBus'
 import type { ModuleScreenProps } from '../ModulesApp'
@@ -216,39 +216,38 @@ function HoneypotIOC({ initialIocQuery = '', onClearPrefill }: ModuleScreenProps
     <Toast {...toast}/>
 
     {/* ── Hero ── */}
-    <div style={{ textAlign:'center', padding:'8px 0 24px' }}>
+    <div style={{ padding:'0 0 24px' }}>
 
-      {/* Stat sayaçları */}
-      <div style={{ display:'flex', justifyContent:'center', gap:40, flexWrap:'wrap', marginBottom:40 }}>
+      {/* İstatistikler */}
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:12, marginBottom:24 }}>
         {[
-          { label:'Toplam IOC', value:totalIocs, color:theme.primary, Icon:Database },
-          { label:'Yüksek Risk', value:highRisk, color:'#ef4444', Icon:AlertTriangle },
-          { label:'Orta Risk', value:mediumRisk, color:theme.warning, Icon:Activity },
-          { label:'Kaynak', value:sourceBreakdown.length, color:theme.success, Icon:Globe },
+          { label:'Toplam IOC', value:totalIocs, color:theme.text },
+          { label:'Yüksek risk', value:highRisk, color:theme.danger },
+          { label:'Orta risk', value:mediumRisk, color:theme.warning },
+          { label:'Kaynak', value:sourceBreakdown.length, color:theme.text },
         ].map(s=>(
-          <div key={s.label} style={{ textAlign:'center' }}>
-            <div style={{ display:'flex', justifyContent:'center', marginBottom:6 }}><s.Icon size={18} color={s.color}/></div>
-            <p style={{ fontSize:28, fontWeight:600, color:s.color, margin:'0 0 2px' }}><CountUp end={s.value}/></p>
-            <p style={{ fontSize:11, color:theme.textMuted, margin:0 }}>{s.label}</p>
+          <div key={s.label} className="panel" style={{ padding:'14px 16px' }}>
+            <p className="section-label" style={{ marginBottom:6 }}>{s.label}</p>
+            <p style={{ fontSize:24, fontWeight:600, color:s.color, lineHeight:1.1, fontVariantNumeric:'tabular-nums' }}><CountUp end={s.value}/></p>
           </div>
         ))}
       </div>
 
       {/* Arama */}
-      <div style={{ maxWidth:680, margin:'0 auto', position:'relative' }}>
-        <div style={{ display:'flex', gap:10, background:theme.surface, padding:8, borderRadius:theme.radiusLg, border:`1px solid ${theme.border}` }}>
+      <div style={{ position:'relative' }}>
+        <div style={{ display:'flex', gap:8, alignItems:'center', background:theme.surface, padding:4, borderRadius:theme.radiusSm, border:`1px solid ${theme.border}` }}>
           <div style={{ display:'flex', alignItems:'center', paddingLeft:12, color:theme.textMuted }}><Search size={16}/></div>
           <input value={searchQuery} onChange={e=>{const value=e.target.value;setSearchQuery(value);if(value.length<2)setShowDropdown(false)}} onKeyDown={e=>e.key==='Enter'&&handleSearch()}
             placeholder="IP adresi, domain, URL veya hash girin..."
-            style={{ flex:1, minWidth:0, padding:'14px 8px', background:'transparent', border:'none', color:'#fff', fontSize:15, outline:'none', fontFamily:theme.font }}/>
+            style={{ flex:1, minWidth:0, height:36, padding:'0 8px', background:'transparent', border:'none', color:theme.text, fontSize:14, outline:'none', fontFamily:theme.font }}/>
           <button onClick={handleSearch} disabled={searching}
-            style={{ flexShrink:0, padding:'14px 20px', borderRadius:theme.radiusMd, background:searching?'#2b2622':theme.gradientPrimary, color:searching?'#666':'#000', border:'none', cursor:searching?'not-allowed':'pointer', fontWeight:600, fontSize:14, display:'flex', alignItems:'center', gap:8 }}>
+            style={{ flexShrink:0, height:36, padding:'0 16px', borderRadius:6, background:searching?theme.surface2:theme.primary, color:searching?theme.textMuted:theme.bg, border:'none', cursor:searching?'not-allowed':'pointer', fontWeight:600, fontSize:14, display:'flex', alignItems:'center', gap:8 }}>
             {searching ? <><span style={{ width:14,height:14,border:'2px solid #666',borderTopColor:'transparent',borderRadius:'50%',display:'inline-block',animation:'spin 0.8s linear infinite'}}/> Aranıyor</> : <><Search size={14}/> Sorgula</>}
           </button>
         </div>
         <AnimatePresence>
           {showDropdown && searchResults.length>0 && (
-            <motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}
+            <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{opacity:0,y:-8}}
               style={{ position:'absolute', top:'calc(100% + 8px)', left:0, right:0, background:theme.surface, border:`1px solid ${theme.border}`, borderRadius:theme.radiusMd, maxHeight:280, overflowY:'auto', zIndex:100, boxShadow:'0 1px 2px rgba(0,0,0,0.3)' }}>
               {searchResults.slice(0,10).map((item,i)=>(
                 <div key={i} role="button" tabIndex={0} className="row-action" onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}} onClick={()=>{const v=item.value||item.ioc_value||item.ioc||'';setSearchQuery(v);setShowDropdown(false);handleSearch(v)}}
@@ -273,12 +272,12 @@ function HoneypotIOC({ initialIocQuery = '', onClearPrefill }: ModuleScreenProps
       {/* STIX Export Button */}
       <div style={{ display:'flex', justifyContent:'center', flexWrap:'wrap', gap:12, marginTop:20 }}>
         <button onClick={()=>exportSTIX(0)} disabled={exportingSTIX}
-          style={{ padding:'10px 20px', borderRadius:theme.radiusSm, background:exportingSTIX?'#2b2622':theme.surface, border:`1px solid ${theme.border}`, color:theme.text, cursor:exportingSTIX?'not-allowed':'pointer', fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>
+          style={{ padding:'10px 20px', borderRadius:theme.radiusSm, background:exportingSTIX?'#18181b':theme.surface, border:`1px solid ${theme.border}`, color:theme.text, cursor:exportingSTIX?'not-allowed':'pointer', fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>
           <Download size={14}/>
           {exportingSTIX ? 'İndiriliyor...' : 'STIX 2.1 İndir'}
         </button>
         <button onClick={()=>exportSTIX(50)} disabled={exportingSTIX}
-          style={{ padding:'10px 20px', borderRadius:theme.radiusSm, background:exportingSTIX?'#2b2622':'rgba(239,68,68,0.1)', border:`1px solid rgba(239,68,68,0.3)`, color:'#ef4444', cursor:exportingSTIX?'not-allowed':'pointer', fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>
+          style={{ padding:'10px 20px', borderRadius:theme.radiusSm, background:exportingSTIX?'#18181b':'rgba(239,68,68,0.1)', border:`1px solid rgba(239,68,68,0.3)`, color:'#ef4444', cursor:exportingSTIX?'not-allowed':'pointer', fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>
           <ShieldAlert size={14}/>
           {exportingSTIX ? 'İndiriliyor...' : 'Yüksek Risk (50+)'}
         </button>
@@ -316,7 +315,7 @@ function HoneypotIOC({ initialIocQuery = '', onClearPrefill }: ModuleScreenProps
                     <span style={{ fontSize:12, fontWeight:600, color:c }}>{(item.percentage||0).toFixed(1)}%</span>
                   </div>
                   <div style={{ height:8, background:theme.bg, borderRadius:4, overflow:'hidden' }}>
-                    <motion.div initial={{width:0}} animate={{width:`${Math.min(item.percentage||0,100)}%`}} transition={{delay:0.3+i*0.1,duration:0.8,ease:theme.ease.out}}
+                    <motion.div initial={{width:0}} animate={{width:`${Math.min(item.percentage||0,100)}%`}} transition={{ duration:0.15 }}
                       style={{ height:'100%', background:c, borderRadius:4 }}/>
                   </div>
                 </div>
@@ -390,7 +389,7 @@ function HoneypotIOC({ initialIocQuery = '', onClearPrefill }: ModuleScreenProps
               const Icon=meta.icon
               const val=item.value||item.ioc_value||item.ioc||item.indicator||'-'
               return (
-                <motion.div key={i} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:i*0.06}}
+                <motion.div key={i} initial={{ opacity:0 }} animate={{ opacity:1 }} transition={{delay:i*0.06}}
                   style={{ padding:'14px 16px', background:theme.bg, borderRadius:theme.radiusSm, border:`1px solid ${meta.color}33`, position:'relative', overflow:'hidden' }}>
                   <div style={{ position:'absolute', top:0, left:0, width:3, bottom:0, background:meta.color }}/>
                   <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
@@ -439,7 +438,7 @@ function HoneypotIOC({ initialIocQuery = '', onClearPrefill }: ModuleScreenProps
                 <span style={{ fontSize:11, fontWeight:600, color:'#fff' }}>{(t.count||0).toLocaleString('tr-TR')}</span>
               </div>
               <div style={{ height:4, background:theme.bg, borderRadius:2, overflow:'hidden' }}>
-                <motion.div initial={{width:0}} animate={{width:`${barW}%`}} transition={{delay:0.1+i*0.03,duration:0.5}}
+                <motion.div initial={{width:0}} animate={{width:`${barW}%`}} transition={{ duration:0.15 }}
                   style={{ height:'100%', background:meta.color, borderRadius:2 }}/>
               </div>
             </div>
