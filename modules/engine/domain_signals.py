@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 CACHE_DIR = DATA_DIR / 'engine'
 BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json'
-HEADERS = {'User-Agent': 'Panoptes/1.0 (+https://github.com/garmoths/AegisNexus)', 'Accept': 'application/rdap+json'}
+HEADERS = {'User-Agent': 'Panoptes/1.0 (+https://github.com/garmoths/panoptes)', 'Accept': 'application/rdap+json'}
 DAY = 86400
 
 

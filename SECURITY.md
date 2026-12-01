@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue for security problems. Use GitHub's [private vulnerability reporting](https://github.com/garmoths/AegisNexus/security/advisories/new) instead. Include the affected endpoint or file, reproduction steps and the impact. We aim to acknowledge reports within 7 days.
+Please do **not** open a public issue for security problems. Use GitHub's [private vulnerability reporting](https://github.com/garmoths/panoptes/security/advisories/new) instead. Include the affected endpoint or file, reproduction steps and the impact. We aim to acknowledge reports within 7 days.
 
 Only the latest commit on `main` receives security fixes.
 

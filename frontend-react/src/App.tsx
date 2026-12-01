@@ -14,7 +14,7 @@ const EXAMPLES: { label: string; text: string }[] = [
   { label: 'e-posta', text: 'Kimden: Guvenlik Ekibi <noreply@hesap-dogrulama.top>\nKonu: Hesabiniz askiya alindi\n\nSayin musterimiz, hesabinizda supheli giris tespit edildi. Hesabiniz 24 saat icinde kapatilacak. Hemen dogrulayin: http://hesap-dogrulama.top/login' },
 ]
 
-const REPO = 'https://github.com/garmoths/AegisNexus'
+const REPO = 'https://github.com/garmoths/panoptes'
 
 export default function App() {
   const [text, setText] = useState('')

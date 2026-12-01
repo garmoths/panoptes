@@ -20,7 +20,7 @@ from .url_signals import is_trusted
 logger = logging.getLogger(__name__)
 
 FEED_DIR = DATA_DIR / 'engine' / 'feeds'
-HEADERS = {'User-Agent': 'Panoptes/1.0 (+https://github.com/garmoths/AegisNexus)'}
+HEADERS = {'User-Agent': 'Panoptes/1.0 (+https://github.com/garmoths/panoptes)'}
 
 
 @dataclass(frozen=True)

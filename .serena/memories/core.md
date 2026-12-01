@@ -1,6 +1,6 @@
 # Core
 
-- Product name is **Panoptes** (pyproject `panoptes`, v2.1.0); repo folder/old name "AegisNexus"/"aegis" still appears (e.g. `data/aegis.db`). Rename in progress on branch `cleanup-and-new-frontend`.
+- Product name is **Panoptes** (pyproject `panoptes`, v2.1.0); GitHub repo `garmoths/panoptes` (renamed from AegisNexus); local folder and some internals still say "AegisNexus"/"aegis" (e.g. `data/aegis.db`, STIX identity seed — keep the seed, it fixes existing IDs).
 - Single-machine deploy: FastAPI API + Celery worker + Celery beat, shared SQLite (`data/aegis.db`, runtime state `data/runtime.db`) and private Redis over Unix socket. `./run.sh` → `scripts/run_local.py` supervises all.
 - User-facing strings are Turkish; keep them Turkish.
 - No hosted CI: `make check` is the gate (see `mem:task_completion`).

@@ -13,7 +13,7 @@ Named after Argus Panoptes, the hundred-eyed watchman of Greek myth.
 Requirements: Python 3.11–3.13, Node.js 20.19+ or 22.12+ with npm, and `redis-server`. The launcher installs Redis for you if it's missing.
 
 ```bash
-git clone https://github.com/garmoths/AegisNexus.git panoptes
+git clone https://github.com/garmoths/panoptes.git
 cd panoptes
 cp .env.example .env     # optional: every setting has a default
 ./run.sh                 # installs deps, migrates, builds the UI, starts everything
