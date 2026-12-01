@@ -27,11 +27,6 @@ class IOCCollectRequest(BaseModel):
     tags: list[str] | None = Field(None, max_length=50)
 
 
-class IOCCollectorFetchRequest(BaseModel):
-    sources: list[str] | None = Field(None, description='Restrict to these source ids; all configured sources when omitted')
-    limit_per_source: int = Field(100, ge=1, le=5000)
-
-
 # ── Responses ─────────────────────────────────────────────────────────────
 
 class ModuleResponse(BaseModel):
@@ -59,29 +54,6 @@ class IOCCollected(ModuleResponse):
 
 class IOCList(ModuleResponse):
     data: list[dict[str, Any]]
-
-
-class ExternalFetchResult(ModuleResponse):
-    module: str = '02_honeypot_ioc_collector'
-    collected: int
-    persisted: int
-    stats: dict[str, Any]
-    samples: list[dict[str, Any]]
-
-
-class CollectedIOCPage(ModuleResponse):
-    module: str = '02_honeypot_ioc_collector'
-    total: int
-    returned: int
-    offset: int
-    limit: int
-    iocs: list[dict[str, Any]]
-
-
-class AdvancedStats(ModuleResponse):
-    module: str = '02_honeypot_ioc_collector'
-    statistics: dict[str, Any]
-    insights: dict[str, float]
 
 
 class IOCSearchHit(BaseModel):

@@ -1,0 +1,133 @@
+"""Combine signals into one risk score.
+
+Weights are additive evidence; the sum is squashed into 0-100 so that one strong
+signal reads as "suspicious" and two independent strong signals read as
+"dangerous". Feed listings are reported separately as confirmation.
+"""
+import logging
+import math
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+
+from app.outbound import UnsafeTarget, safe_get
+
+from . import feeds
+from .domain_signals import domain_created, domain_signals
+from .page_signals import Page, page_signals
+from .signals import Signal, Target, extract_urls, parse  # noqa: F401
+from .text_signals import text_signals
+from .url_signals import is_trusted, url_signals
+
+logger = logging.getLogger(__name__)
+
+#: Higher K = more evidence needed for the same score. Calibrated by scripts/benchmark.py.
+K = 34.0
+BROWSER_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8',
+}
+
+Fetcher = Callable[[str], Page | None]
+Rdap = Callable[[str], datetime | None]
+
+
+@dataclass
+class Result:
+    kind: str                      # url | sms | email
+    risk: int                      # 0-100
+    level: str                     # safe | suspicious | danger
+    signals: list[dict] = field(default_factory=list)
+    listed_in: list[str] = field(default_factory=list)
+    target: str = ''
+    reachable: bool | None = None
+    title: str = ''
+    checked: list[str] = field(default_factory=list)  # engine groups that actually ran
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def squash(total: float) -> int:
+    return round(100 * (1 - math.exp(-max(total, 0.0) / K)))
+
+
+def level_for(risk: int) -> str:
+    return 'danger' if risk >= 60 else 'suspicious' if risk >= 30 else 'safe'
+
+
+def fetch_page(url: str) -> Page | None:
+    for candidate in (url, url.replace('https://', 'http://', 1)) if url.startswith('https://') else (url,):
+        try:
+            r = safe_get(candidate, headers=BROWSER_HEADERS, timeout=8, max_bytes=2_000_000)
+        except UnsafeTarget:
+            return None
+        except Exception:
+            logger.debug('Fetch failed for %s', candidate, exc_info=True)
+            continue
+        ctype = r.headers.get('content-type', '')
+        return Page(url=r.url, status=r.status_code, html=r.text if 'html' in ctype or not ctype else '')
+    return None
+
+
+def _dedupe(signals: list[Signal]) -> list[Signal]:
+    seen: dict[str, Signal] = {}
+    for s in signals:
+        if s.code not in seen or s.weight > seen[s.code].weight:
+            seen[s.code] = s
+    return sorted(seen.values(), key=lambda s: -s.weight)
+
+
+def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created) -> tuple[Target, list[Signal], Page | None, list[str]]:
+    t = parse(url)
+    signals = url_signals(t)
+    page = None
+    checked = ['url', 'brand']
+    if not is_trusted(t):
+        page = fetch(t.url)
+        if page is not None:
+            final = parse(page.url)
+            if final.registrable != t.registrable:
+                # Judge where the visitor actually lands.
+                signals += url_signals(final)
+                t = final
+            if page.html:
+                signals += page_signals(t, page)
+                checked.append('content')
+        created = rdap(t.registrable)
+        if created is not None:
+            checked.append('age')
+        signals += domain_signals(t, created)
+    return t, _dedupe(signals), page, checked
+
+
+def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created, use_lists: bool = True) -> Result:
+    t, signals, page, checked = collect_url(url, fetch=fetch, rdap=rdap)
+    risk = squash(sum(s.weight for s in signals))
+    hits = feeds.listed_in(url) if use_lists else []
+    if hits:
+        risk = max(risk, min(99, 85 + 5 * len(hits)))
+    return Result('url', risk, level_for(risk), [asdict(s) for s in signals], hits, t.host,
+                  None if is_trusted(t) else page is not None, page.title if page else '', checked)
+
+
+def analyze_text(text: str, kind: str, **kw) -> Result:
+    urls = extract_urls(text)
+    own = text_signals(text, urls)
+    best: Result | None = None
+    for u in urls[:3]:
+        r = analyze_url(u, **kw)
+        if best is None or r.risk > best.risk:
+            best = r
+    text_total = sum(s.weight for s in own)
+    url_total = -K * math.log(1 - best.risk / 100) if best and best.risk < 100 else (300 if best else 0)
+    # A malicious link decides alone; words add evidence on top of the link.
+    risk = squash(max(url_total, 0) + text_total)
+    signals = [asdict(s) for s in own] + (best.signals if best else [])
+    listed = best.listed_in if best else []
+    if best and listed:
+        risk = max(risk, best.risk)
+    checked = sorted({'content', 'brand', *(best.checked if best else [])})
+    return Result(kind, risk, level_for(risk), signals, listed, best.target if best else '', best.reachable if best else None,
+                  best.title if best else '', checked)

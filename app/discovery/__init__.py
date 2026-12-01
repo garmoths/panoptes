@@ -1,1 +1,1 @@
-"""AegisNexus-owned discovery, evidence and review; no provider API required."""
+"""Panoptes-owned discovery, evidence and review; no provider API required."""

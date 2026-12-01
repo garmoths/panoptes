@@ -77,36 +77,18 @@ def test_decoy_page_embeds_session_and_uses_no_real_brand(client):
     assert 'customer_id: customerId' not in html  # typed identity values are never sent
 
 
-def test_persist_external_iocs_upserts_duplicates():
-    from modules.honeypot.ioc_collector import IOCCollectorEngine, IOCRecord
-    from modules.honeypot.service import persist_external_iocs
-    now = datetime.now(UTC).replace(tzinfo=None)
-    record = IOCRecord(ioc_type='domain', ioc_value='dup.example', source='abuse_urlhaus', threat_type='phishing',
-                       risk_score=40, confidence=0.5, first_seen=now, last_seen=now)
-    engine = IOCCollectorEngine()
-    with SessionLocal() as db:
-        db.query(IndicatorOfCompromise).delete()
-        assert persist_external_iocs(db, engine, [record]) == 1
-        record.risk_score = 80
-        assert persist_external_iocs(db, engine, [record]) == 0
-        row = db.query(IndicatorOfCompromise).filter_by(ioc_value='dup.example').one()
-        assert row.risk_score == 80 and row.detection_count == 2
-
-
-def test_ioc_api_stats_and_hash_validation(client):
+def test_ioc_api_stats_and_ip_validation(client):
     with SessionLocal() as db:
         add_ioc(db, 'today.example', 70)
         db.commit()
     body = client.get('/api/v2/ioc/stats').json()
     assert body['total_records'] == 1 and body['today_added'] == 1
     assert body['top_threats'] == [{'threat_type': 'phishing', 'count': 1}]
-    assert client.post('/api/v2/ioc/check-hash', json={'hash': 'not-a-hash'}).status_code == 422
     assert client.get('/api/v2/ioc/check-ip', params={'ip': '999.1.1.1'}).status_code == 400
 
 
-def test_ioc_lookup_handlers_are_sync_so_blocking_http_runs_in_threadpool():
+def test_ioc_lookup_handlers_are_sync_so_db_work_runs_in_threadpool():
     import inspect
 
     from modules.honeypot import ioc_api
     assert not inspect.iscoroutinefunction(ioc_api.check_ip_reputation)
-    assert not inspect.iscoroutinefunction(ioc_api.check_hash_reputation)

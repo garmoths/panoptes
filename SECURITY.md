@@ -8,7 +8,7 @@ Only the latest commit on `main` receives security fixes.
 
 ## Security model
 
-- **Deployment scope:** AegisNexus is built for a single self-hosted machine. By default the API binds to `127.0.0.1`. Before exposing it, put it behind a TLS-terminating reverse proxy (see `deploy/nginx.conf`) and set `CORS_ALLOW_ORIGINS` to your own origin.
+- **Deployment scope:** Panoptes is built for a single self-hosted machine. By default the API binds to `127.0.0.1`. Before exposing it, put it behind a TLS-terminating reverse proxy (see `deploy/nginx.conf`) and set `CORS_ALLOW_ORIGINS` to your own origin.
 - **Authentication:** API keys (`X-API-Key`) or an HttpOnly, `SameSite=Strict` session cookie. Keys, session tokens and recovery tokens are 256-bit random values, stored only as SHA-256 hashes. Expired sessions and spent recovery tokens are purged daily.
 - **Authorization:** one role model (`free` < `premium` < `corporate` < `admin`). Every maintenance or bulk endpoint requires `admin`. Admins are created locally with `make create-admin`. Public registration can never grant a privileged role.
 - **CSRF:** cookie-authenticated writes from origins that are neither the API host nor an allowed origin are rejected.

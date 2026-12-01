@@ -43,13 +43,28 @@ def owned(report_id, key, db):
     return report
 
 
+STEPS = {
+    'danger': ['Linke tıkladıysan girdiğin şifreleri hemen değiştir ve iki adımlı doğrulamayı aç.',
+               'Kart ya da banka bilgisi paylaştıysan bankanı ara ve kartı kapattır.',
+               'Mesajı ya da sayfayı ekran görüntüsüyle sakla; usom.gov.tr veya bankana bildir.'],
+    'suspicious': ['Gönderen kurumu resmî uygulamasından ya da bilinen numarasından doğrula.',
+                   'Doğrulamadan linke bilgi girme.'],
+    'safe': ['Belirgin bir tehdit bulunmadı; yine de bilgi istenirse kurumu kendin ara.'],
+}
+
+
+def incident_analysis(description: str) -> dict:
+    """Score a reported incident with the local engine and derive a protection plan from it."""
+    from modules.engine import analyze_text
+    r = analyze_text(description, 'incident')
+    return {'ai_analysis': {'risk': r.risk, 'level': r.level, 'signals': r.signals, 'listed_in': r.listed_in,
+                            'analysis_method': 'panoptes_engine'},
+            'protection_plan': '\n'.join(STEPS[r.level])}
+
+
 @router.post('/analyze')
 def analyze_report(body: AnalyzeRequest, api_key: APIKey = Depends(resolve_api_key), db: Session = Depends(get_db)):
-    try:
-        from modules.ai_analyzer.incident_analysis import analyze_user_report
-        result = analyze_user_report(body.description)
-    except Exception as exc:
-        raise HTTPException(503, 'Analiz kaynağı kullanılamıyor. Lütfen daha sonra tekrar deneyin.') from exc
+    result = incident_analysis(body.description)
     # Keep the structured fields as well as raw model evidence; list/detail use the same schema.
     analysis = {**result.get('ai_analysis', {}), **{k: v for k, v in result.items() if k != 'ai_analysis'}}
     steps = [line.strip() for line in (result.get('protection_plan') or '').splitlines() if line.strip()]

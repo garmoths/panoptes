@@ -1,8 +1,8 @@
-"""Bağlı kurulum için uzun ömürlü CertStream dinleyicisi.
+"""Uzun ömürlü CertStream dinleyicisi.
 
-Yerel konsolda (``run.sh --crawler``) dinleyici zaten supervisor thread'i olarak
-çalışır; bu script yalnızca Celery tabanlı bağlı kurulumda ayrı bir servis
-(ör. systemd) olarak çalıştırmak içindir. Keşif açık ve etkin bir ``certstream``
+``./run.sh`` keşif işçisini başlatır ama bu dinleyiciyi başlatmaz; CertStream
+kaynağı kullanılacaksa bu script ayrı bir süreç ya da servis (ör. systemd)
+olarak çalıştırılır. Keşif açık ve etkin bir ``certstream``
 kaynağı yokken boşta bekler; API anahtarı veya Redis gerektirmez.
 
 Çalıştırma:
@@ -23,7 +23,7 @@ def main():
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    print('AegisNexus CertStream dinleyicisi çalışıyor. Durdurmak için Ctrl+C.', flush=True)
+    print('Panoptes CertStream dinleyicisi çalışıyor. Durdurmak için Ctrl+C.', flush=True)
     run(stop)
     print('Durduruldu.', flush=True)
 

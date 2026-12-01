@@ -2,7 +2,7 @@
 VENV   := .venv/bin
 PYTHON := $(VENV)/python
 
-.PHONY: help setup dev run stop status test cov lint format typecheck check frontend migrate create-admin
+.PHONY: help setup dev run stop status test cov lint format typecheck check frontend migrate create-admin benchmark
 
 help:            ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -48,6 +48,10 @@ check: lint typecheck test frontend  ## Everything a PR must pass
 
 migrate:         ## Apply database migrations
 	$(VENV)/alembic upgrade head
+
+benchmark:       ## Measure the detection engine on fresh live data (network, ~10 min)
+	$(PYTHON) scripts/benchmark.py collect
+	$(PYTHON) scripts/benchmark.py score
 
 create-admin:    ## Create an admin user and print its API key
 	$(PYTHON) -m app.cli create-admin

@@ -1,6 +1,6 @@
 # Architecture
 
-AegisNexus runs as a single deployable unit on one machine: an API process, a Celery worker and Celery beat, which share a SQLite database and a private Redis instance. `./run.sh` (`scripts/run_local.py`) supervises all of them.
+Panoptes runs as a single deployable unit on one machine: an API process, a Celery worker and Celery beat, which share a SQLite database and a private Redis instance. `./run.sh` (`scripts/run_local.py`) supervises all of them.
 
 ```mermaid
 flowchart LR
@@ -15,9 +15,11 @@ flowchart LR
     Q --> W["Celery worker<br/>phishing + default queues"]
     B["Celery beat"] --> Q
     W --> DB
-    W --> EXT["Threat intel & LLM providers<br/>(all optional)"]
-    S --> EXT
+    W --> F["Public phishing feeds<br/>OpenPhish · PhishTank · Phishing Army<br/>(keyless, mirrored to data/engine/feeds)"]
+    S -->|"page fetch, RDAP"| WEB["The checked site<br/>(SSRF-safe client)"]
 ```
+
+No step needs an API key. The only outbound traffic is the page being checked, its domain's RDAP record and the periodic feed downloads.
 
 ## Layout
 
@@ -35,14 +37,13 @@ app/                 platform core
   workflow_tasks.py  outbox delivery, watchlist checks, report PDFs, credential purge
   routers/           auth, admin, reports, workspace
   discovery/         phishing discovery crawler (router, service, worker, CertStream)
-modules/             security modules: router.py (HTTP), service.py (use cases), schemas.py (I/O models)
-  phishing_detector/ scanner, threat-intel aggregation, screenshot/visual analysis, feeds
-  honeypot/          decoy, IOC collector, IOC API and STIX export
-  ai_analyzer/       hybrid message analysis, incident-report analysis
-  sms_guard/         SMS rules + IOC cross-check
+modules/
+  engine/            the detection engine behind POST /api/v2/check (see below)
+  honeypot/          decoy login page, local IOC store, IOC API and STIX export
   shared/            in-process event bus and listeners
+scripts/benchmark.py measure the engine on live phishing and legitimate sites
 alembic/versions/    schema history, the only schema authority
-frontend-react/      Vite + React 19 + TypeScript SPA
+frontend-react/      Vite + React 19 + TypeScript single-screen UI (three.js coin scene in src/coin/)
 tests/               pytest suite (unit, API contract, migrations, workflows)
 ```
 
@@ -62,28 +63,21 @@ Each module follows the same split:
 4. The router dependencies `resolve_api_key`, `resolve_optional_api_key` or `require_role(...)` resolve the principal.
 5. The service runs. Errors become `{detail, error: {code, status, request_id}}`.
 
-## URL scan flow
+## Detection engine (`modules/engine/`)
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant A as API (phishing service)
-    participant W as Celery worker (phishing queue)
-    C->>A: POST /phishing/check-url
-    A->>A: validate target (no private/loopback), shared cache lookup
-    alt cached or quick checks are definitive
-        A-->>C: status=complete + verdict
-    else needs full analysis
-        A->>A: claim per-URL lease (one job per URL)
-        A->>W: enqueue run_heavy_analysis(job_id)
-        A-->>C: status=analyzing, job_id
-        W->>W: browser render, screenshot, threat-intel fan-out, scoring
-        C->>A: GET /phishing/result/{job_id} (poll)
-        A-->>C: queued / running / complete / timeout
-    end
-```
+`POST /api/v2/check` takes whatever the user pasted. `detect_kind` decides between URL, SMS and e-mail, and `score.py` collects **signals**: each one has a stable code, a weight and one Turkish sentence that the UI shows as a reason.
 
-Signed-in callers get a private copy of each verdict in their history (`PrivateScan`). Anonymous scans are not attributed.
+| File | Looks at | Examples |
+|---|---|---|
+| `url_signals.py` | the URL alone, no network | brand in a host the brand does not own, look-alike (`paypa1`, `garantibbva-com.top`), punycode, shared hosting (blogspot, pages.dev, …), random labels, hidden kit paths |
+| `page_signals.py` | the fetched HTML (`app/outbound.py`, SSRF-safe) | brand login form off-brand, card fields, form posting to another site, Telegram/Discord exfiltration, homoglyph titles, wallet-drain wording, redirect stubs |
+| `domain_signals.py` | RDAP registration date (IANA bootstrap, cached) | domain registered days ago |
+| `text_signals.py` | the words of an SMS or e-mail | cargo/penalty/reward scenarios, urgency, requests for passwords or codes, brand named while the link goes elsewhere |
+| `brands.py` | ~140 brands with the domains they own, the shared-host list and the trusted-domain list | |
+
+The weights are summed and squashed into 0-100 (`risk = 100·(1 − e^(−Σ/K))`). A domain on the trusted list short-circuits to 0 without being fetched. `feeds.py` then looks the URL up in the mirrored public feeds and in crawler-confirmed URLs. A listing is reported as **confirmation** and lifts the score to at least 85, but the engine's own score is computed first and reported either way.
+
+`scripts/benchmark.py collect` snapshots fresh OpenPhish URLs and Tranco-ranked legitimate sites. `score` replays them with the feeds switched off and prints detection and false-positive rates on a hash-split held-out half. K and the weights are tuned on the other half only.
 
 ## Background work
 
@@ -92,17 +86,16 @@ Signed-in callers get a private copy of each verdict in their history (`PrivateS
 | every 10 s | `app.discovery.tasks.tick` | discovery crawler step |
 | every 30 s | `app.workflow_tasks.deliver_outbox` | durable event delivery (transactional outbox) |
 | hourly | `app.workflow_tasks.check_watchlist` | notify users when a watched domain's IOC status changes |
-| hourly | honeypot feed refresh | URLhaus / PhishTank / OTX IOCs and phishing feeds |
-| every 6 h | PhishTank DB sync | refresh the local PhishTank copy |
-| daily | Spamhaus, ThreatFox, credential purge | enrichment and housekeeping |
-| weekly | IP blacklist refresh | AbuseIPDB-style IP lists |
+| every 6 h | `modules.engine.tasks.refresh_feeds` | download OpenPhish, PhishTank and Phishing Army (keyless) |
+| daily | `app.workflow_tasks.purge_expired_credentials` | housekeeping |
 
 Tasks are idempotent and use leases in the runtime store, so overlapping runs and multiple workers are safe. `acks_late` together with `task_reject_on_worker_lost` redelivers work after a crash.
 
 ## Data
 
-- `data/aegis.db` is the application database (users, keys, reports, IOCs, phishing URLs, crawler state). SQLite runs in WAL mode with foreign keys on.
-- `data/runtime.db` holds short-lived coordination data: rate-limit counters, job state, leases and the AI call budget. It can be deleted at any time.
+- `data/aegis.db` is the application database (users, keys, reports, IOCs, crawler state and crawler-confirmed URLs). SQLite runs in WAL mode with foreign keys on.
+- `data/engine/` holds the mirrored feeds and the RDAP cache. `data/benchmark/` holds benchmark snapshots. Both can be deleted and rebuilt.
+- `data/runtime.db` holds short-lived coordination data: rate-limit counters, leases and worker heartbeats. It can be deleted at any time.
 - **Migrations:** Alembic is authoritative. The API never creates tables. `/ready` returns 503 until the schema is at head. A test compares the models with `alembic upgrade head`.
 
 ## Security model (summary)
@@ -117,5 +110,7 @@ See [SECURITY.md](SECURITY.md).
 ## Design decisions
 
 - **SQLite + local Redis instead of Postgres/RabbitMQ.** The target is a single self-hosted machine with no Docker. WAL mode and short transactions are enough for the write volume, and the Redis Unix socket keeps the broker off the network.
-- **Transactional outbox for cross-module events.** Modules publish `url.phishing_confirmed`, `honeypot.ioc_collected` and `report.pdf_requested` in the same transaction as their data. A periodic task delivers them, so no event is lost when a process dies.
-- **Human-in-the-loop discovery.** The crawler only suggests candidates. Nothing reaches the phishing database without an operator confirming a fresh (≤48 h), complete, live observation.
+- **Transactional outbox for cross-module events.** Modules publish `honeypot.ioc_collected` and `report.pdf_requested` in the same transaction as their data. A periodic task delivers them, so no event is lost when a process dies.
+- **Human-in-the-loop discovery.** The crawler only suggests candidates. A URL becomes a "Panoptes Keşif" confirmation only after an operator confirms a fresh (≤48 h), complete, live observation.
+- **Own score first, lists second.** Blocklists only know yesterday's phishing. The engine scores every input from evidence it can explain, and treats public feeds as independent confirmation. Anonymous checks never write to any list, so nobody can poison the database by submitting content.
+- **No API keys.** Every external service the old pipeline used (VirusTotal, Safe Browsing, AbuseIPDB, Spamhaus, ThreatFox, OTX, Gemini, Groq) was removed. A self-hosted tool should work the moment it is cloned.

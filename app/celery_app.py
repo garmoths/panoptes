@@ -1,5 +1,5 @@
 """
-AegisNexus — Merkezi Celery Uygulaması
+Panoptes — Merkezi Celery Uygulaması
 ========================================
 Tüm modüller bu tek Celery instance'ını kullanır.
 
@@ -26,14 +26,13 @@ RESULT_BACKEND = _settings.result_backend
 TIMEZONE = _settings.celery_timezone
 
 celery_app = Celery(
-    "aegisnexus",
+    "panoptes",
     broker=BROKER_URL,
     backend=RESULT_BACKEND,
     include=[
-        "modules.phishing_detector.celery_tasks",
-        "modules.honeypot.celery_tasks",
         "app.workflow_tasks",
         "app.discovery.tasks",
+        "modules.engine.tasks",
     ],
 )
 
@@ -59,49 +58,15 @@ celery_app.conf.update(
     task_default_queue="default",
     task_routes={
         "app.discovery.tasks.tick": {"queue": "phishing"},
-        "modules.phishing_detector.celery_tasks.run_heavy_analysis": {"queue": "phishing"},
     },
 
     # Feed intervals are configurable; the UI reports actual freshness.
     beat_schedule={
         "discovery-tick": {"task": "app.discovery.tasks.tick", "schedule": 10.0, "options": {"queue": "phishing"}},
+        'engine-feeds-refresh': {'task': 'modules.engine.tasks.refresh_feeds', 'schedule': crontab(minute=20, hour='*/6')},
         'outbox-delivery': {'task': 'app.workflow_tasks.deliver_outbox', 'schedule': 30.0},
         'watchlist-check': {'task': 'app.workflow_tasks.check_watchlist', 'schedule': 3600.0},
         'purge-expired-credentials': {'task': 'app.workflow_tasks.purge_expired_credentials', 'schedule': crontab(minute=15, hour=3)},
-
-        # ── Honeypot / IOC ────────────────────────────────────────────────
-        "ioc-refresh": {
-            "task": "modules.honeypot.celery_tasks.update_ioc_feeds",
-            "schedule": _settings.celery_ioc_interval_seconds,  # saatlik
-            "options": {"queue": "default"},
-        },
-        "phishing-feed-refresh": {
-            "task": "modules.honeypot.celery_tasks.update_phishing_feeds",
-            "schedule": _settings.celery_phishing_interval_seconds, # 6 saatte bir
-            "options": {"queue": "default"},
-        },
-        "refresh-ip-blacklists": {
-            "task": "modules.honeypot.celery_tasks.refresh_ip_blacklists",
-            "schedule": crontab(minute=0, hour=2, day_of_week=0), # Haftada 1 (Pazar 02:00)
-            "options": {"queue": "default"},
-        },
-        "spamhaus-ioc-refresh": {
-            "task": "modules.honeypot.celery_tasks.fetch_spamhaus_iocs",
-            "schedule": crontab(minute=30, hour=3), # Günde 1 (03:30)
-            "options": {"queue": "default"},
-        },
-        "threatfox-ioc-refresh": {
-            "task": "modules.honeypot.celery_tasks.fetch_threatfox_iocs",
-            "schedule": crontab(minute=0, hour=4), # Günde 1 (04:00)
-            "options": {"queue": "default"},
-        },
-
-        # ── PhishTank DB sync ─────────────────────────────────────────────
-        "phishtank-db-sync": {
-            "task": "modules.phishing_detector.celery_tasks.sync_phishtank_db",
-            "schedule": crontab(minute=0, hour="*/6"), # 6 saatte bir
-            "options": {"queue": "default"},
-        },
 
     },
 )

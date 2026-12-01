@@ -101,17 +101,6 @@ def test_candidate_ingestion_does_not_create_threat_rows(discovery):
         assert db.query(PhishingURL).count() == 0
 
 
-def test_existing_feed_candidates_go_to_discovery(discovery):
-    from modules.phishing_detector.fetch_all_sources import convert_to_phishtank_format, import_to_database
-    with discovery() as db:
-        entries = convert_to_phishtank_format(['https://new.example/'], 'certstream')
-        assert entries[0]['status'] == 'candidate'
-        result = import_to_database(db, entries)
-        assert result['added'] == 1
-        assert db.query(CrawlCandidate).count() == 1
-        assert db.query(PhishingURL).count() == 0
-
-
 def test_only_one_worker_can_claim_a_candidate(discovery):
     with discovery() as db:
         service.enqueue(db, 'https://new.example/')
@@ -214,21 +203,6 @@ def test_source_parsing_never_marks_ct_as_threat():
     urls = worker.source_urls('[{"name_value":"*.example.com\\nlogin.example.com"}]', 'ct_json')
     assert urls == ['https://login.example.com']
 
-
-def test_local_console_defends_against_cross_origin_and_rebinding():
-    from fastapi import HTTPException
-    from starlette.requests import Request
-
-    from app.discovery.server import local_operator
-    def request(host='127.0.0.1:8010', origin='http://127.0.0.1:8010', client='127.0.0.1', header=True):
-        headers=[(b'host',host.encode()),(b'origin',origin.encode())]
-        if header:
-            headers.append((b'x-aegis-local',b'1'))
-        return Request({'type':'http','method':'POST','scheme':'http','path':'/','query_string':b'', 'headers':headers, 'client':(client,1234), 'server':('127.0.0.1',8010)})
-    assert local_operator(request()) == 'local-operator'
-    for bad in [request(origin='https://evil.example'),request(host='evil.example'),request(client='10.0.0.1'),request(header=False)]:
-        with pytest.raises(HTTPException):
-            local_operator(bad)
 
 
 def test_import_is_offline_and_read_api_never_serves_raw_html(client, discovery):

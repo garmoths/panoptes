@@ -11,7 +11,7 @@ def send_recovery(email, token):
     if not host or not sender:
         raise RuntimeError('E-posta kurtarma servisi yapılandırılmadı.')
     message = EmailMessage()
-    message['Subject'] = 'AegisNexus hesap kurtarma'
+    message['Subject'] = 'Panoptes hesap kurtarma'
     message['From'] = sender
     message['To'] = email
     message.set_content('Hesap kurtarma kodunuz (15 dakika geçerli):\n\n' + token + '\n\nBu işlemi siz başlatmadıysanız kodu paylaşmayın.')

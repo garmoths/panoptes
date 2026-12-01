@@ -75,4 +75,4 @@ hibp_cache.db
 tests/phishtank_results_*.json
 
 # Standalone discovery console build
-frontend-react/dist-crawler/
+

@@ -1,11 +1,9 @@
 """IOC lookup and export endpoints (``/api/v2/ioc``).
 
-- ``GET  /check-ip``     reputation from the local IOC DB, ThreatFox and Shodan
-- ``POST /check-hash``   MalwareBazaar + ThreatFox lookup for a file hash
+- ``GET  /check-ip``     reputation from the local IOC DB (honeypot captures)
 - ``GET  /export/stix``  STIX 2.1 bundle of active indicators (TLP by risk)
 
-Lookups call external services with blocking HTTP clients, so the handlers are
-plain ``def`` (run in the threadpool) rather than ``async def``.
+Everything is local; no third-party service or API key is involved.
 """
 
 from __future__ import annotations
@@ -16,17 +14,11 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import IndicatorOfCompromise
-from modules.phishing_detector.threat_intel import (
-    check_hash_malwarebazaar,
-    check_ioc_threatfox,
-    check_ip_shodan,
-)
 
 from . import service
 
@@ -86,10 +78,6 @@ def _ioc_to_stix_indicator(row: IndicatorOfCompromise) -> dict:
     }
 
 
-class HashCheckRequest(BaseModel):
-    hash: str = Field(min_length=32, max_length=128, pattern=r'^\s*[A-Fa-f0-9]+\s*$', description='MD5, SHA-1 or SHA-256')
-
-
 def _is_valid_ip(value: str) -> bool:
     try:
         ipaddress.ip_address(value)
@@ -121,7 +109,7 @@ def _lookup_local_ioc(db: Session, value: str) -> dict:
     }
 
 
-@router.get("/check-ip", summary="IP reputation (local DB, ThreatFox, Shodan)")
+@router.get("/check-ip", summary="IP reputation from the local IOC database (honeypot captures)")
 def check_ip_reputation(ip: str = Query(max_length=45), db: Session = Depends(get_db)):
     if not _is_valid_ip(ip):
         raise HTTPException(status_code=400, detail="Geçersiz IP adresi")
@@ -140,26 +128,6 @@ def check_ip_reputation(ip: str = Query(max_length=45), db: Session = Depends(ge
             if str(local["type"]).lower() in {"botnet", "c2", "botnet_cc"}:
                 is_c2 = True
 
-    tf = check_ioc_threatfox(ip, timeout=10)
-    if tf.get("found"):
-        confidence += int(tf.get("confidence") or 30)
-        sources.append("threatfox")
-        if tf.get("threat_type"):
-            threat_types.add(str(tf["threat_type"]))
-            if str(tf["threat_type"]).lower() == "botnet_cc":
-                is_c2 = True
-
-    shodan = check_ip_shodan(ip, timeout=10)
-    if shodan.get("found"):
-        sources.append("shodan")
-        tags = shodan.get("tags", [])
-        if "scanner" in tags:
-            confidence += 20
-        if "tor" in tags:
-            confidence += 15
-        if shodan.get("vulns"):
-            confidence += 10
-
     return {
         "status": "success",
         "data": {
@@ -168,40 +136,11 @@ def check_ip_reputation(ip: str = Query(max_length=45), db: Session = Depends(ge
             "confidence": min(confidence, 100),
             "is_c2_server": is_c2,
             "threat_types": sorted(threat_types),
-            "open_ports": shodan.get("open_ports", []) if shodan else [],
-            "cves": shodan.get("vulns", []) if shodan else [],
             "sources": sources,
         },
         "module": "02_honeypot_ioc",
     }
 
-
-@router.post("/check-hash", summary="File hash reputation (MalwareBazaar, ThreatFox)")
-def check_hash_reputation(payload: HashCheckRequest):
-    file_hash = payload.hash.strip().lower()
-
-    mb_result = check_hash_malwarebazaar(file_hash, timeout=10)
-    tf_result = check_ioc_threatfox(file_hash, timeout=10)
-
-    found = bool(mb_result.get("found") or tf_result.get("found"))
-    confidence = int(tf_result.get("confidence") or 0) if tf_result.get("found") else 0
-    if mb_result.get("found"):
-        confidence = max(confidence, 70)
-
-    return {
-        "status": "success",
-        "data": {
-            "hash": file_hash,
-            "found": found,
-            "malware_family": mb_result.get("malware_family") or tf_result.get("malware"),
-            "tags": sorted(set((mb_result.get("tags") or []) + (tf_result.get("tags") or []))),
-            "confidence": min(confidence, 100),
-            "malicious": found,
-            "malwarebazaar": mb_result,
-            "threatfox": tf_result,
-        },
-        "module": "02_honeypot_ioc",
-    }
 
 
 @router.get("/stats", summary="IOC counters and weekly growth")
@@ -263,7 +202,7 @@ def export_stix_bundle(
                 "type": "identity",
                 "spec_version": "2.1",
                 "id": identity_id,
-                "name": "AegisNexus Threat Intelligence",
+                "name": "Panoptes Threat Intelligence",
                 "identity_class": "system",
                 "description": "Türkiye merkezli açık kaynak siber tehdit istihbaratı platformu.",
                 "created": "2024-01-01T00:00:00Z",
@@ -275,11 +214,11 @@ def export_stix_bundle(
             "generated_at": datetime.now(UTC).isoformat(),
             "indicator_count": len(indicators),
             "filters": {"threat_type": threat_type, "min_risk_score": min_risk_score},
-            "source": "AegisNexus",
+            "source": "Panoptes",
         },
     }
     return JSONResponse(
         content=bundle,
         media_type="application/stix+json",
-        headers={"Content-Disposition": f'attachment; filename="aegisnexus-ioc-stix-{datetime.now(UTC).strftime("%Y%m%d")}.json"'},
+        headers={"Content-Disposition": f'attachment; filename="panoptes-ioc-stix-{datetime.now(UTC).strftime("%Y%m%d")}.json"'},
     )

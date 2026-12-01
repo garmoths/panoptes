@@ -2,7 +2,6 @@
 import hashlib
 import importlib
 import socket
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
@@ -14,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.auth import generate_api_key
 from app.database import Base, get_db
-from app.models import APIKey, EventOutbox, IndicatorOfCompromise, PrivateScan, URLAnalizHistory, User, UserReport, UserRole
+from app.models import APIKey, EventOutbox, IndicatorOfCompromise, URLAnalizHistory, User, UserReport, UserRole
 
 
 @pytest.fixture
@@ -27,8 +26,6 @@ def environment(tmp_path, monkeypatch):
     monkeypatch.setattr(limiter, 'SessionLocal', sessions)
     for module_name in ('app.database', 'app.workflow_tasks'):
         monkeypatch.setattr(importlib.import_module(module_name), 'SessionLocal', sessions)
-    # Tarayıcının ham sqlite bağlantısı da aynı geçici veritabanını kullansın.
-    monkeypatch.setattr(importlib.import_module('modules.phishing_detector.cache_db'), '_db_path', lambda: tmp_path / 'main.db')
     def db_override():
         with sessions() as db:
             yield db
@@ -50,24 +47,12 @@ def environment(tmp_path, monkeypatch):
     engine.dispose()
 
 
-
-
 def test_sqlite_ioc_identity(environment):
     _, sessions, _ = environment
     with sessions() as db:
         db.add(IndicatorOfCompromise(ioc_type='url',ioc_value='https://bad.example/path',source='test',threat_type='phishing',risk_score=90,confidence=.9))
         db.commit()
         assert db.query(IndicatorOfCompromise).one().id > 0
-
-
-def test_dangerous_zero_safety_persists_and_groups(environment):
-    cache = importlib.import_module('modules.phishing_detector.cache_db')
-    assert cache.persist_scan_result('https://bad.example', {'safety_score':0,'risk_level':'danger','sources':[]})
-    with cache.get_db_connection() as db:
-        row = db.execute('SELECT risk_score,is_safe FROM scan_results').fetchone()
-        assert tuple(row) == (100, 0)
-    assert cache.get_threat_type_distribution() == {'phishing':1}
-    assert cache.get_cached_scan_result('https://bad.example')['safety_score'] == 0
 
 
 def test_cache_counter_is_atomic_and_bounded():
@@ -133,14 +118,6 @@ def test_browser_never_directly_fetches_private_resource():
     route.fulfill.assert_not_called()
 
 
-def test_whitelist_is_not_a_final_safety_verdict(monkeypatch):
-    scanner=importlib.import_module('modules.phishing_detector.scanner')
-    monkeypatch.setattr(scanner,'classify_url',lambda _: {'ml_penalty':0})
-    monkeypatch.setattr(scanner,'PHISHTANK_DB',set())
-    assert scanner.run_quick_checks('https://google.com/compromised')['definitive'] is False
-    assert scanner.run_quick_checks('https://example.gov.tr/compromised')['definitive'] is False
-
-
 def test_sessions_are_httponly_and_disabled_accounts_are_rejected(environment):
     client,sessions,account=environment
     user_id,raw=account()
@@ -162,32 +139,10 @@ def test_private_history_and_reports_do_not_cross_accounts(environment):
     with sessions() as db:
         row=URLAnalizHistory(user_id=owner,url='https://secret.example/token',domain='secret.example',risk_level='high')
         report=UserReport(user_id=owner,user_description='Private incident',ai_analysis={})
-        db.add_all([row,report]);db.commit();history_id,report_id=row.id,report.id
-    assert client.get('/api/v2/ai-analyzer/history').status_code==401
-    assert client.get(f'/api/v2/ai-analyzer/history/{history_id}',headers={'X-API-Key':other}).status_code==404
+        db.add_all([row,report]);db.commit();report_id=report.id
+    assert client.get(f'/api/v2/reports/{report_id}').status_code==401
     assert client.get(f'/api/v2/reports/{report_id}',headers={'X-API-Key':other}).status_code==404
-    assert client.get('/api/v2/ai-analyzer/history',headers={'X-API-Key':raw}).json()['total']==1
-
-
-def test_job_lifecycle_and_final_history(environment,monkeypatch):
-    client,sessions,account=environment
-    owner,raw=account()
-    rt=importlib.import_module('modules.phishing_detector.service')
-    scanner=importlib.import_module('modules.phishing_detector.scanner')
-    tasks=importlib.import_module('modules.phishing_detector.celery_tasks')
-    monkeypatch.setattr(rt,'run_quick_checks',lambda *a:{'definitive':False,'score':50,'sources':[]})
-    queued=client.post('/api/v2/phishing/check-url',json={'url':'https://unknown.example'},headers={'X-API-Key':raw})
-    assert queued.status_code==200,queued.text
-    job=queued.json()['job_id']
-    assert client.get('/api/v2/phishing/result/'+job).json()['status']=='queued'
-    # Same URL deduplicates into exactly the existing queued job.
-    assert client.post('/api/v2/phishing/check-url',json={'url':'https://unknown.example'}).json()['job_id']==job
-    monkeypatch.setattr(scanner,'calculate_safety_score',lambda *a:{'safety_score':0,'risk_level':'danger','sources':[]})
-    tasks.run_heavy_analysis.run('https://unknown.example',job)
-    assert client.get('/api/v2/phishing/result/'+job,headers={'X-API-Key':raw}).json()['risk_score']==100
-    assert client.get('/api/v2/phishing/result/'+str(uuid.uuid4())).json()['status']=='expired'
-    with sessions() as db:
-        assert db.query(PrivateScan).filter_by(user_id=owner).count()==1
+    assert client.get(f'/api/v2/reports/{report_id}',headers={'X-API-Key':raw}).status_code==200
 
 
 def test_pdf_export_is_real_private_and_monthly_quota_counts_distinct_reports(environment):
@@ -210,7 +165,7 @@ def test_pdf_export_is_real_private_and_monthly_quota_counts_distinct_reports(en
 def test_report_creation_and_pdf_event_are_atomic(environment,monkeypatch):
     client,sessions,account=environment
     owner,raw=account()
-    monkeypatch.setattr('modules.ai_analyzer.incident_analysis.analyze_user_report',lambda _: {'attack_type':'smishing','risk_score':80,'protection_plan':'Doğrulayın','ai_analysis':{}})
+    monkeypatch.setattr('app.routers.reports.incident_analysis',lambda _: {'protection_plan':'Doğrulayın','ai_analysis':{'risk':80}})
     response=client.post('/api/v2/reports/analyze',json={'description':'Şüpheli bir banka mesajı aldım.'},headers={'X-API-Key':raw})
     assert response.status_code==200,response.text
     with sessions() as db:
@@ -220,10 +175,6 @@ def test_report_creation_and_pdf_event_are_atomic(environment,monkeypatch):
     assert deliver_outbox.run()['processed']==1
     with sessions() as db:
         assert db.get(UserReport,response.json()['id']).pdf_status=='ready'
-
-
-
-
 
 
 def test_api_missing_route_is_json_404_and_health_is_real(environment):
@@ -276,7 +227,7 @@ def test_feedback_is_owned_and_only_admin_can_review(environment):
 
 def test_anonymous_expensive_endpoints_are_rate_limited(environment):
     client,_,_=environment
-    responses=[client.post('/api/v2/sms/analyze',json={'text':'Merhaba toplantı yarın saat onda.'}) for _ in range(11)]
+    responses=[client.post('/api/v2/check',json={'text':'Merhaba toplantı yarın saat onda.'}) for _ in range(11)]
     assert all(response.status_code==200 for response in responses[:10])
     assert responses[-1].status_code==429
     assert responses[-1].headers['retry-after']=='60'
@@ -295,38 +246,6 @@ def test_recovery_token_is_single_use_and_revokes_old_keys(environment):
     assert client.get('/api/v2/auth/me',headers={'X-API-Key':raw}).status_code==401
     assert client.get('/api/v2/auth/me',headers={'X-API-Key':response.json()['api_key']}).status_code==200
     assert client.post('/api/v2/auth/recovery/complete',json={'token':token}).status_code==400
-
-
-
-
-
-
-
-
-def test_real_worker_consumes_queued_job_and_api_observes_completion(environment,monkeypatch):
-    import time
-
-    from celery.contrib.testing.worker import start_worker
-
-    from app.celery_app import celery_app
-    client,_,account=environment
-    _,raw=account()
-    rt=importlib.import_module('modules.phishing_detector.service')
-    scanner=importlib.import_module('modules.phishing_detector.scanner')
-    monkeypatch.setattr(rt,'run_quick_checks',lambda *a:{'definitive':False,'score':50,'sources':[]})
-    monkeypatch.setattr(scanner,'calculate_safety_score',lambda *a:{'safety_score':20,'risk_level':'high','sources':[]})
-    celery_app.loader.import_default_modules()
-    with start_worker(celery_app,pool='solo',queues=['phishing'],perform_ping_check=False,shutdown_timeout=10):
-        response=client.post('/api/v2/phishing/check-url',headers={'X-API-Key':raw},json={'url':'https://worker.example'})
-        assert response.status_code==200,response.text
-        job=response.json()['job_id']
-        result={}
-        for _ in range(100):
-            result=client.get('/api/v2/phishing/result/'+job).json()
-            if result['status']=='complete': break
-            time.sleep(.05)
-        assert result['status']=='complete'
-        assert result['risk_score']==80
 
 
 def test_baseline_migration_matches_models(tmp_path):
@@ -351,18 +270,16 @@ def test_baseline_migration_matches_models(tmp_path):
 ])
 def test_sms_sensitive_request_and_pressure_is_not_clean(environment, text):
     client, _, _ = environment
-    response = client.post('/api/v2/sms/analyze', json={'text':text})
+    response = client.post('/api/v2/check', json={'text':text})
     assert response.status_code == 200
-    assert response.json()['risk_score'] >= 75
-    assert response.json()['action'] == 'BLOCK'
-    assert response.json()['indicators']
+    body = response.json()
+    assert body['kind'] == 'sms' and body['level'] == 'danger' and body['risk'] >= 60
+    assert {'credential_ask', 'urgency'} <= {s['code'] for s in body['signals']}
 
 
 def test_sms_normal_delivery_and_nonsharing_notice_not_blocked(environment):
     client, _, _ = environment
     for text in ('Kargonuz bugün teslim edilecektir.', 'Doğrulama kodunuz 123456. Kimseyle paylaşmayın.'):
-        result = client.post('/api/v2/sms/analyze', json={'text':text}).json()
-        assert result['action'] != 'BLOCK'
-        assert 'garantisi değildir' in result['explanation']
+        assert client.post('/api/v2/check', json={'text':text}).json()['level'] != 'danger'
 
 

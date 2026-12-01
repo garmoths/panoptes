@@ -213,7 +213,6 @@ def schedule_rechecks(sessions=SessionLocal):
                 row.state, row.last_error = 'blocked', 'excluded_host'
                 row.updated_at = service.now()
                 db.commit()
-                service.invalidate_verdict(row.url)
             else:
                 service.requeue(db, row, 'scheduled_recheck')
         return len(rows)

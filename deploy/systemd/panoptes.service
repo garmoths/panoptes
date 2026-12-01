@@ -1,0 +1,18 @@
+[Unit]
+Description=Panoptes local runtime (API, Redis, Celery and Beat)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/panoptes
+ExecStart=/var/www/panoptes/run.sh --no-install
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=50
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

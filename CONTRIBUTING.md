@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve AegisNexus. Everything below runs locally; there is no hosted CI, so `make check` is the gate.
+Thanks for helping improve Panoptes. Everything below runs locally; there is no hosted CI, so `make check` is the gate.
 
 ## Setup
 
@@ -28,11 +28,19 @@ All of it must pass. New behaviour needs tests: services can be tested directly,
 - Handlers that make blocking network calls are plain `def`, not `async def`.
 
 **Frontend**
-- TypeScript strict mode. API response types live in `src/lib/types.ts` and mirror the backend schemas.
-- Use `errorMessage()` / `ApiError` from `src/lib/api.ts` to show server errors.
+- One screen, no router or state library. TypeScript strict mode.
+- Every backend call goes through `src/lib/analyze.ts` (`POST /api/v2/check`), which turns the response into one `Verdict`.
+- The coin scene lives in `src/coin/` (three.js). Keep it behind `React.lazy` so the first paint does not wait for WebGL.
 
 **Commits**
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`), one logical change per commit.
+
+## Adding a detection signal
+
+1. Add a `Signal(code, weight, reason)` in the matching file under `modules/engine/` (`url_signals.py`, `page_signals.py`, `domain_signals.py`, `text_signals.py`). The `reason` is one Turkish sentence a non-expert understands. If the code is not a URL signal, add it to its group in `GROUPS` (`signals.py`).
+2. Add a case to `tests/test_engine.py`, with both a page it should catch and a legitimate page it must not flag.
+3. Run `make benchmark` (or `python scripts/benchmark.py score` on the existing snapshots) and compare the held-out numbers before and after. A signal that raises detection but also false positives needs a lower weight or a tighter condition. Never tune on the held-out half.
+4. No new signal may call a service that needs an API key.
 
 ## Adding a security module
 

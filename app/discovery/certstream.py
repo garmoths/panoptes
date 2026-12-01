@@ -124,7 +124,7 @@ def run(stop_event, sessions=SessionLocal, url=None):
         try:
             ws = websocket.create_connection(
                 url, timeout=RECV_TIMEOUT,
-                header=['User-Agent: AegisNexus-Discovery'])
+                header=['User-Agent: Panoptes-Discovery'])
             backoff = 1
             _state('running')
             if _consume(ws, source_id, sessions):

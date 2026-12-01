@@ -1,5 +1,5 @@
 """
-modules/shared/events.py — AegisNexus Modüller Arası Event Bus
+modules/shared/events.py — Panoptes Modüller Arası Event Bus
 
 Senkron, in-process event yayın/dinleme sistemi.
 Bir listener hata fırlatsa diğerleri çalışmaya devam eder.
@@ -8,10 +8,10 @@ Kullanım:
     from modules.shared.events import publish, subscribe
 
     # Abone ol (startup'ta):
-    subscribe("url.phishing_confirmed", my_handler)
+    subscribe("honeypot.ioc_collected", my_handler)
 
     # Yayınla (herhangi bir yerden):
-    publish("url.phishing_confirmed", {"url": "...", "score": 95})
+    publish("honeypot.ioc_collected", {"value": "203.0.113.7", "ioc_type": "ip"})
 """
 
 from __future__ import annotations

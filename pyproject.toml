@@ -1,5 +1,5 @@
 [project]
-name = "aegisnexus"
+name = "panoptes"
 version = "2.1.0"
 description = "Self-hosted, modular cybersecurity platform: phishing detection, threat intelligence, IOC feeds and AI-assisted analysis."
 readme = "README.md"
@@ -45,7 +45,6 @@ ignore = [
 "scripts/**" = ["T20", "E402", "S104", "S108", "S310", "S606"]
 "alembic/**" = ["E402"]
 "app/discovery/render.py" = ["T201"]  # stdout is the JSON protocol with the parent process
-"modules/phishing_detector/build_logo_db.py" = ["T201"]  # interactive CLI
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "modules"]
@@ -53,7 +52,7 @@ known-third-party = ["alembic"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["app"]
+files = ["app", "modules/engine"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true
@@ -61,7 +60,7 @@ no_implicit_optional = true
 check_untyped_defs = true
 plugins = ["pydantic.mypy"]
 
-# Gradual typing: app/ is type-checked; the large detector modules are not yet.
+# Gradual typing: app/ and the detection engine are type-checked; older modules are not yet.
 [[tool.mypy.overrides]]
-module = ["modules.*"]
+module = ["modules.honeypot.*", "modules.shared.*"]
 ignore_errors = true

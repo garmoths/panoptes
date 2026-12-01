@@ -30,10 +30,8 @@ def test_env_example_has_no_unknown_variables():
 
 
 def test_csv_lists_and_aliases(monkeypatch):
-    monkeypatch.setenv('VIRUSTOTAL_API_KEY', ' a , b ,, ')
-    monkeypatch.setenv('CORS_ALLOW_ORIGINS', 'http://one,http://two')
+    monkeypatch.setenv('CORS_ALLOW_ORIGINS', ' http://one , http://two ,, ')
     settings = get_settings()
-    assert settings.virustotal_api_keys == ['a', 'b']
     assert settings.cors_allow_origins == ['http://one', 'http://two']
 
 

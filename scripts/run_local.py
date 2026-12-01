@@ -165,7 +165,7 @@ def wait_until(check, label, timeout=60):
 
 
 def shutdown():
-    say('\nAegisNexus kapatılıyor…')
+    say('\nPanoptes kapatılıyor…')
     # Stop API/Beat first. Keep Redis alive while workers restore unacknowledged jobs.
     workers = [entry for entry in CHILDREN if entry[0] != 'redis']
     for _, process, _ in reversed(workers):
@@ -189,11 +189,11 @@ def shutdown():
     for _, _, log in CHILDREN:
         log.close()
     (RUN / 'launcher.json').unlink(missing_ok=True)
-    say('Tüm AegisNexus süreçleri kapandı.')
+    say('Tüm Panoptes süreçleri kapandı.')
 
 
 def main():
-    parser = argparse.ArgumentParser(description='AegisNexus: Docker olmadan tek komutla çalıştır.')
+    parser = argparse.ArgumentParser(description='Panoptes: Docker olmadan tek komutla çalıştır.')
     parser.add_argument('command', nargs='?', default='start', choices=['start', 'setup', 'status', 'stop'])
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8000)
@@ -213,15 +213,15 @@ def main():
             running = True
         if args.command in ('status', 'stop'):
             if not running:
-                say('AegisNexus çalışmıyor.')
+                say('Panoptes çalışmıyor.')
                 return 0
             try:
                 info = json.loads((RUN / 'launcher.json').read_text())
             except (OSError, ValueError):
-                say('AegisNexus hazırlanıyor; kısa süre sonra tekrar deneyin.')
+                say('Panoptes hazırlanıyor; kısa süre sonra tekrar deneyin.')
                 return 1
             if args.command == 'status':
-                say('AegisNexus çalışıyor: ' + info['url'])
+                say('Panoptes çalışıyor: ' + info['url'])
             else:
                 os.kill(info['pid'], signal.SIGTERM)
                 say('Kapatma istendi; çalışan görevlerin kapanması en fazla 40 saniye sürebilir.')
@@ -317,7 +317,7 @@ def main():
                 with urlopen(url + '/ready', timeout=2) as response:
                     return response.status == 200
             wait_until(api_ready, 'API')
-            say(f'\nAegisNexus hazır: {url}\nAPI belgeleri: {url}/docs\nLoglar: {LOGS}\nKapat: Ctrl+C veya başka terminalde ./run.sh stop\n')
+            say(f'\nPanoptes hazır: {url}\nAPI belgeleri: {url}/docs\nLoglar: {LOGS}\nKapat: Ctrl+C veya başka terminalde ./run.sh stop\n')
             while True:
                 check_children()
                 time.sleep(1)

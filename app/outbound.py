@@ -131,7 +131,7 @@ def guard_browser_context(context):
         try:
             if request.method not in ('GET', 'HEAD') or request.resource_type in ('media', 'websocket'):
                 return route.abort()
-            response = safe_request(request.method, request.url, headers={'User-Agent': request.headers.get('user-agent', 'AegisNexus')}, allow_redirects=False)
+            response = safe_request(request.method, request.url, headers={'User-Agent': request.headers.get('user-agent', 'Panoptes')}, allow_redirects=False)
             response_headers = {k: v for k, v in response.headers.items() if k.lower() not in ('content-encoding', 'content-length', 'transfer-encoding', 'set-cookie')}
             route.fulfill(status=response.status_code, headers=response_headers, body=response.content)
         except (ValueError, requests.RequestException):

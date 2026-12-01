@@ -1,0 +1,131 @@
+"""Signals read from the page itself, fetched once through the SSRF-safe client."""
+import re
+from dataclasses import dataclass, field
+
+from bs4 import BeautifulSoup, Tag
+
+from .brands import Brand
+from .signals import Signal, Target, fold, parse
+from .url_signals import brands_in, is_trusted
+
+CREDENTIAL = re.compile(r'pass|sifre|parola|e-?mail|e-?posta|user|kullanici|login|tc|kimlik|phone|telefon|gsm|otp|sms|pin|dogrulama', re.I)
+#: Fields no newsletter or contact form asks for.
+SECRET = re.compile(r'pass|sifre|parola|\btc\b|tckn|kimlik|\bssn\b|otp|sms.?kod|verification.?code|dogrulama.?kod|\bpin\b|user.?name|kullanici.?ad|login|account.?(id|no)', re.I)
+CARD = re.compile(r'card|kart|cvv|cvc|ccv|expir|son.?kullanma|skt|iban', re.I)
+TELEGRAM_EXFIL = re.compile(r'api\.telegram\.org/bot|discord(?:app)?\.com/api/webhooks', re.I)
+# "Sign in with Google", "Download on the App Store": brand names that legitimate sites show.
+THIRD_PARTY = re.compile(r'(sign ?in|log ?in|continue|sign ?up|register|giris yap|devam et|kayit ol|baglan)\s+(with|using|ile)\s+\w+|\w+\s+ile\s+(giris|devam|baglan)|app ?store|google ?play|get it on|download on|powered by \w+|(share|paylas)\w*\s+\w+', re.I)
+LOGIN_TITLE = re.compile(r'(log ?in|sign ?in|giris|oturum|verify|verification|dogrula|access (your )?(account|document)|account|hesab|webmail|secure)', re.I)
+CRYPTO_DRAIN = re.compile(r'(seed phrase|recovery phrase|secret phrase|mnemonic|12.word|24.word|private key|connect (your )?wallet|wallet ?connect|claim (your )?airdrop|validate wallet)', re.I)
+DOC_LURE = re.compile(r'(shared (a )?(file|document)|view (the )?document|access document|secure document|document is ready|invoice (attached|available)|download (the )?file|onedrive|sharepoint)', re.I)
+JS_REDIRECT = re.compile(r'(window\.)?location(\.href)?\s*=|location\.replace\(|http-equiv=["\']?refresh', re.I)
+OBFUSCATION = re.compile(r'eval\s*\(\s*(?:atob|unescape|decodeURIComponent|String\.fromCharCode)|document\.write\s*\(\s*(?:atob|unescape)', re.I)
+
+
+@dataclass
+class Page:
+    url: str                # final URL after redirects
+    status: int
+    html: str
+    title: str = ''
+    brands: list[Brand] = field(default_factory=list)
+
+
+def _attr(tag: Tag, name: str) -> str:
+    """An HTML attribute as text (class-like attributes come back as lists)."""
+    value = tag.get(name)
+    return ' '.join(value) if isinstance(value, list) else str(value or '')
+
+
+def _inputs(soup: Tag) -> list[str]:
+    out = []
+    for i in soup.find_all(['input', 'select', 'textarea']):
+        if (_attr(i, 'type') or '').lower() in ('hidden', 'submit', 'button', 'checkbox', 'radio'):
+            continue
+        out.append(' '.join(str(_attr(i, a)) for a in ('type', 'name', 'id', 'placeholder', 'autocomplete', 'aria-label')))
+    return out
+
+
+def page_signals(t: Target, page: Page) -> list[Signal]:
+    s: list[Signal] = []
+    soup = BeautifulSoup(page.html[:1_000_000], 'html.parser')
+    title = soup.title.get_text(' ', strip=True) if soup.title else ''
+    page.title = title[:200]
+    for tag in soup(['script', 'style', 'noscript']):
+        tag.extract()
+    text = soup.get_text(' ', strip=True)
+    # Brand only counts where a page names *itself*: title, site name, logo, headings, the form.
+    logos = ' '.join(f"{_attr(i, 'alt')} {_attr(i, 'src')}" for i in soup.find_all('img')
+                     if 'logo' in f"{_attr(i, 'alt')} {_attr(i, 'src')} {_attr(i, 'class')} {_attr(i, 'id')}".lower())
+    meta = ' '.join(_attr(m, 'content') for m in soup.find_all('meta') if _attr(m, 'property') in ('og:site_name', 'og:title') or _attr(m, 'name') == 'application-name')
+    heads = ' '.join(h.get_text(' ', strip=True) for h in soup.find_all(['h1', 'h2'])[:6])
+    forms = ' '.join(f.get_text(' ', strip=True)[:600] for f in soup.find_all('form')[:3])
+    def offsite(text: str):
+        return [b for b in brands_in(THIRD_PARTY.sub(' ', fold(text))) if t.registrable not in b.domains]
+    # The page's own name decides. Otherwise one brand must recur in at least two of logo,
+    # headings and form: kits brand the whole page, a partner-logo wall names many once.
+    zones = [set(offsite(z)) for z in (logos, heads, forms)]
+    recurring = {b for b in set().union(*zones) if sum(b in z for z in zones) >= 2}
+    page.brands = offsite(f'{title} {meta}') or (list(recurring) if len(recurring) == 1 else [])
+    raw = page.html
+
+    fields = _inputs(soup)
+    has_password = bool(soup.find('input', attrs={'type': re.compile('^password$', re.I)}))
+    secrets = [f for f in fields if SECRET.search(f)]
+    cards = [f for f in fields if CARD.search(f)]
+    asks_secrets = has_password or bool(secrets) or bool(cards)
+
+    if page.brands and asks_secrets:
+        b = page.brands[0]
+        s.append(Signal('brand_login_offsite', 50, f'Sayfa {b.name} gibi görünüp bilgi istiyor ama {b.name} sitesinde değil.'))
+    elif page.brands:
+        s.append(Signal('brand_on_page', 10, f'Sayfada "{page.brands[0].name}" geçiyor ama site ona ait değil.'))
+    if cards:
+        s.append(Signal('card_form', 12, 'Sayfa kart numarası / CVV gibi ödeme bilgileri istiyor.'))
+    elif has_password and not page.brands:
+        s.append(Signal('password_form', 6, 'Sayfada şifre alanı var.'))
+
+    # Where the form sends what it collects.
+    for form in soup.find_all('form'):
+        action = (_attr(form, 'action') or '').strip()
+        form_secret = form.find('input', attrs={'type': re.compile('^password$', re.I)}) or any(SECRET.search(f) or CARD.search(f) for f in _inputs(form))
+        if action.startswith(('http://', 'https://', '//')) and form_secret:
+            dest = parse(action if not action.startswith('//') else 'https:' + action)
+            if dest.registrable != t.registrable and not is_trusted(dest):
+                s.append(Signal('form_offsite', 25, f'Form girilen bilgileri başka bir siteye ({dest.registrable}) gönderiyor.'))
+                break
+        if action.lower().endswith(('.php', 'mail.php', 'send.php', 'next.php', 'post.php')) and asks_secrets:
+            s.append(Signal('form_php_drop', 8, 'Form bilgileri bir PHP betiğine gönderiyor (oltalama kitlerinde yaygın).'))
+            break
+
+    if TELEGRAM_EXFIL.search(raw):
+        s.append(Signal('telegram_exfil', 45, 'Sayfa girilen bilgileri Telegram/Discord botuna gönderiyor.'))
+    if OBFUSCATION.search(raw):
+        s.append(Signal('obfuscated_js', 10, 'Sayfada gizlenmiş JavaScript kodu var.'))
+
+    # Kits copy the real site: most links point back to the brand's own domain.
+    if page.brands:
+        official = set(page.brands[0].domains)
+        hrefs = [_attr(a, 'href') or '' for a in soup.find_all(['a', 'link'])] + [_attr(i, 'src') or '' for i in soup.find_all(['img', 'script'])]
+        absolute = [h for h in hrefs if h.startswith(('http://', 'https://', '//'))]
+        to_brand = sum(1 for h in absolute if parse(h if not h.startswith('//') else 'https:' + h).registrable in official)
+        if len(absolute) >= 4 and to_brand / len(absolute) >= 0.4:
+            s.append(Signal('mirrors_brand', 20, f'Sayfadaki bağlantıların çoğu gerçek {page.brands[0].name} sitesine gidiyor (kopya sayfa).'))
+
+    folded_title = fold(title)
+    if any(ord(c) > 127 and fold(c).isascii() and fold(c).isalpha() for c in title) and LOGIN_TITLE.search(folded_title) \
+            and re.search(r'[a-z]{3}', folded_title):
+        s.append(Signal('homoglyph_title', 30, 'Başlıkta Latin harflerine benzeyen süslü karakterler var (filtrelerden kaçma hilesi).'))
+    elif LOGIN_TITLE.search(folded_title) and page.brands:
+        s.append(Signal('brand_login_title', 15, f'Başlık bir {page.brands[0].name} giriş sayfası olduğunu söylüyor.'))
+    if CRYPTO_DRAIN.search(text) and (asks_secrets or soup.find('textarea')):
+        s.append(Signal('crypto_drain', 30, 'Sayfa cüzdan kurtarma kelimeleri ya da cüzdan bağlantısı istiyor.'))
+    if DOC_LURE.search(fold(f'{title} {text[:2000]}')):
+        s.append(Signal('document_lure', 14, 'Sayfa "sizinle bir belge paylaşıldı" senaryosu kullanıyor.'))
+    if len(raw) < 6000 and len(text) < 300 and JS_REDIRECT.search(raw):
+        s.append(Signal('redirect_stub', 15, 'Sayfa neredeyse boş; ziyaretçiyi hemen başka bir yere yönlendiriyor.'))
+    if asks_secrets and len(text) < 600:
+        s.append(Signal('bare_login', 8, 'Neredeyse yalnızca bir giriş formundan oluşan sayfa.'))
+    if re.search(r'<meta[^>]+robots[^>]+noindex', raw, re.I) and asks_secrets:
+        s.append(Signal('hidden_from_search', 6, 'Giriş sayfası arama motorlarından gizlenmiş.'))
+    return s

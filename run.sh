@@ -2,9 +2,6 @@
 set -euo pipefail
 cd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
-discovery_mode=false
-if [ "${1:-}" = "--crawler" ]; then discovery_mode=true; shift; fi
-if [ "${1:-}" = "--connected" ]; then shift; fi  # eski bayrak; artık varsayılan
 
 if ! .venv/bin/python -c 'import sys; assert (3,11) <= sys.version_info < (3,14)' 2>/dev/null; then
   selected_python=""
@@ -20,8 +17,5 @@ if ! .venv/bin/python -c 'import sys; assert (3,11) <= sys.version_info < (3,14)
   fi
   echo 'Python ortamı hazırlanıyor…'
   "$selected_python" -m venv --clear .venv
-fi
-if [ "$discovery_mode" = true ]; then
-  exec .venv/bin/python scripts/run_discovery.py "$@"
 fi
 exec .venv/bin/python scripts/run_local.py "$@"

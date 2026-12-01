@@ -16,8 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.models import HoneypotEvent, IndicatorOfCompromise, PhishingURL
 
-from .ioc_collector import IOCCollectorEngine, IOCRecord
-
 logger = logging.getLogger(__name__)
 
 RISK_BANDS: dict[str, tuple[int, int]] = {
@@ -64,67 +62,6 @@ def record_event(db: Session, request: Request, path: str, note: str) -> None:
 
 def collect_note(source: str, count: int, tags: list[str]) -> str:
     return json.dumps({'source': source, 'ioc_count': count, 'tags': tags}, ensure_ascii=True)
-
-
-# ── External IOC collection ───────────────────────────────────────────────
-
-def persist_external_iocs(db: Session, engine: IOCCollectorEngine, iocs: list[IOCRecord]) -> int:
-    """Cache IOCs in the collector, upsert them into the database and publish events."""
-    stored = 0
-    for ioc in iocs:
-        engine.store_ioc(ioc)
-        value_hash = ioc.get_value_hash()
-        existing = db.query(IndicatorOfCompromise).filter_by(ioc_value_hash=value_hash).first()
-        if existing is not None:
-            existing.last_seen = ioc.last_seen
-            existing.detection_count = (existing.detection_count or 0) + 1
-            existing.risk_score = max(existing.risk_score, ioc.risk_score)
-            continue
-        db.add(IndicatorOfCompromise(
-            ioc_type=ioc.ioc_type, ioc_value=ioc.ioc_value, ioc_value_hash=value_hash,
-            source=ioc.source, threat_type=ioc.threat_type, threat_tags=ioc.threat_tags or [],
-            risk_score=ioc.risk_score, confidence=ioc.confidence,
-            first_seen=ioc.first_seen, last_seen=ioc.last_seen, detection_count=ioc.detection_count,
-            context=ioc.context, ioc_metadata=ioc.ioc_metadata, source_reference=ioc.source_reference,
-            status='active',
-        ))
-        stored += 1
-    db.commit()
-
-    try:
-        from modules.shared.events import publish
-        created_at = datetime.now(UTC).isoformat()
-        for ioc in iocs:
-            publish('honeypot.ioc_collected', {
-                'ioc_type': ioc.ioc_type, 'value': ioc.ioc_value, 'risk_score': ioc.risk_score,
-                'source': ioc.source or 'honeypot', 'created_at': created_at,
-            }, durable=True)
-    except Exception:
-        logger.warning('Publishing honeypot.ioc_collected events failed (non-critical)', exc_info=True)
-    return stored
-
-
-def filtered_collected(engine: IOCCollectorEngine, *, ioc_type: str | None, threat_type: str | None,
-                       min_risk_score: int, source: str | None) -> list[IOCRecord]:
-    filters: dict[str, Any] = {}
-    if ioc_type:
-        filters['ioc_type'] = ioc_type
-    if threat_type:
-        filters['threat_type'] = threat_type
-    if min_risk_score > 0:
-        filters['min_risk_score'] = min_risk_score
-    if source:
-        filters['source'] = source
-    return engine.list_iocs(filters=filters)
-
-
-def stats_insights(stats: dict[str, Any]) -> dict[str, float]:
-    total = max(1, stats.get('total_iocs', 0))
-    return {
-        'high_risk_percentage': round(stats.get('high_risk_count', 0) / total * 100, 2),
-        'critical_percentage': round(stats.get('critical_count', 0) / total * 100, 2),
-        'average_risk_score': round(stats.get('average_risk_score', 0), 2),
-    }
 
 
 # ── Database queries ──────────────────────────────────────────────────────

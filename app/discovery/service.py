@@ -133,19 +133,6 @@ def failure(db, candidate_id, token, error, *, retry=True, defer=False):
 
 
 
-def invalidate_verdict(url):
-    from app import runtime_store
-    from modules.phishing_detector.url_normalize import normalize_url_record
-    normalized = normalize_url_record(url)
-    runtime_store.delete('scan:' + normalized['url_hash'])
-    # Invalidate reusable verdicts, retaining the scan event audit history.
-    from modules.phishing_detector.cache_db import get_db_connection, init_database
-    init_database()
-    with get_db_connection() as connection:
-        connection.execute('DELETE FROM scan_results WHERE url IN (?, ?)', (url, normalized['canonical_url']))
-        connection.commit()
-
-
 def withdraw_publication(db, candidate_id):
     owned = db.query(PhishingURL).filter_by(phish_id='CRAWL-' + str(candidate_id)).first()
     if owned is not None:
@@ -164,7 +151,6 @@ def requeue(db, row, actor):
     row.updated_at = now()
     db.add(CrawlReview(candidate_id=row.id, decision='requeue', note='Yeniden tarama istendi', actor=actor))
     db.commit()
-    invalidate_verdict(row.url)
 
 
 CONFIRM_FRESHNESS = timedelta(hours=48)
@@ -192,8 +178,8 @@ def review(db, row, decision, note, actor, observation_id):
     phish_id = 'CRAWL-' + str(row.id)
     owned = db.query(PhishingURL).filter_by(phish_id=phish_id).first()
     if decision == 'confirmed':
-        # Use the legacy canonical identity so quick checks see exactly this URL.
-        from modules.phishing_detector.url_normalize import normalize_url_record
+        # The engine looks crawler confirmations up by this canonical identity.
+        from modules.engine.url_normalize import normalize_url_record
         normalized = normalize_url_record(row.url)
         existing = db.query(PhishingURL).filter_by(url_hash=normalized['url_hash']).first()
         if owned is None and existing is None:
@@ -205,8 +191,6 @@ def review(db, row, decision, note, actor, observation_id):
         db.delete(owned)
     db.add(CrawlReview(candidate_id=row.id, observation_id=latest.id, decision=decision, note=note, actor=actor))
     db.commit()
-    # Legacy scanners cache a final verdict; invalidate it after approval/withdrawal.
-    invalidate_verdict(row.url)
 
 
 def serialize(row):

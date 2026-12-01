@@ -23,7 +23,8 @@ from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.reports import router as reports_router
 from app.routers.workspace import router as workspace_router
-from modules import ai_analyzer_router, honeypot_router, phishing_detector_router, sms_guard_router
+from modules import honeypot_router
+from modules.engine.router import router as engine_router
 from modules.honeypot.ioc_api import router as honeypot_ioc_router
 
 logger = logging.getLogger("aegis")
@@ -33,11 +34,9 @@ REACT_BUILD_DIR = ROOT_DIR / "frontend-react" / "dist"
 
 # (router, prefix, OpenAPI tag group) — every module mounts under /api/v2.
 ROUTERS = [
-    (phishing_detector_router, "/api/v2/phishing"),
+    (engine_router, "/api/v2/check"),
     (honeypot_router, "/api/v2/honeypot"),
     (honeypot_ioc_router, "/api/v2/ioc"),
-    (ai_analyzer_router, "/api/v2/ai-analyzer"),
-    (sms_guard_router, "/api/v2/sms"),
     (auth_router, "/api/v2/auth"),
     (reports_router, "/api/v2/reports"),
     (admin_router, "/api/v2/admin"),
@@ -53,7 +52,7 @@ async def lifespan(_app: FastAPI):
     if current != head:
         logger.warning("Database schema is at %s, expected %s. Run `make migrate` (./run.sh does this).", current, head)
     else:
-        logger.info("Aegis Nexus ready (schema %s)", head)
+        logger.info("Panoptes ready (schema %s)", head)
 
     try:
         from modules.shared.event_listeners import register_event_listeners
@@ -84,10 +83,6 @@ def _mount_frontend(app: FastAPI) -> None:
     async def favicon():
         return FileResponse(_spa_file("favicon.svg"))
 
-    @app.get("/icons.svg", include_in_schema=False)
-    async def icons():
-        return FileResponse(_spa_file("icons.svg"))
-
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str):
         """Client-side routes (/, /app, /admin, ...) all serve the SPA shell."""
@@ -101,7 +96,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level, settings.log_format)
 
     app = FastAPI(
-        title="Aegis Nexus API",
+        title="Panoptes API",
         description=(
             "Self-hosted, modular cybersecurity platform.\n\n"
             "- **Phishing detector** — URL scanning, threat-intel aggregation, SSL/domain and visual analysis\n"
@@ -133,7 +128,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health", tags=["system"], summary="Liveness probe")
     def health():
-        return {"status": "ok", "service": "AegisNexus", "version": API_VERSION}
+        return {"status": "ok", "service": "Panoptes", "version": API_VERSION}
 
     @app.get("/ready", tags=["system"], summary="Readiness probe (databases reachable, schema current)")
     def ready():

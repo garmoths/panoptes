@@ -61,9 +61,6 @@ def review_feedback(feedback_id: int, body: FeedbackReview, key: APIKey = Depend
         raise HTTPException(404, 'Geri bildirim bulunamadı.')
     row.status, row.review_note = body.status, body.note
     db.commit()
-    if row.url:
-        from modules.phishing_detector.url_normalize import normalize_url_record
-        store.delete('scan:' + normalize_url_record(row.url).get('url_hash', ''))
     return {'id': row.id, 'status': row.status}
 
 
@@ -150,12 +147,9 @@ def operations(key: APIKey = Depends(require_admin), db: Session = Depends(get_d
 
 @router.get('/telemetry/overview')
 def telemetry(db: Session = Depends(get_db)):
-    from app.models import URLAnalizHistory
-    from modules.phishing_detector.cache_db import get_phishing_stats
-    stats = get_phishing_stats()
-    return {'data_source': 'local_observations', 'scanned_urls': stats.get('today_scans', 0),
+    from modules.engine import feeds
+    return {'data_source': 'local_observations', 'feed_entries': feeds.sizes(),
             'active_iocs': db.query(IndicatorOfCompromise).filter_by(status='active').count(),
-            'analyzed_urls': db.query(URLAnalizHistory).count(),
             'last_feed_at': db.query(func.max(IndicatorOfCompromise.last_seen)).scalar(),
             'measured_at': datetime.now(UTC).isoformat(), 'sla_percent': None, 'average_scan_seconds': None}
 

@@ -43,7 +43,6 @@ class TestEventBus:
         from modules.shared import events
         from modules.shared.event_listeners import register_event_listeners
         register_event_listeners()
-        assert "url.phishing_confirmed" in events._listeners
         assert "honeypot.ioc_collected" in events._listeners
         assert "report.pdf_requested" in events._listeners
 

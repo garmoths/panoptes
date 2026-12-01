@@ -1,6 +1,6 @@
 import unittest
 
-from modules.phishing_detector.url_normalize import normalize_url_record
+from modules.engine.url_normalize import normalize_url_record
 
 
 class NormalizeUrlRecordTests(unittest.TestCase):

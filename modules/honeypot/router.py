@@ -14,22 +14,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app.auth import require_admin
 from app.database import get_db
-from app.models import APIKey
 
 from . import service
 from .engine import honeypot_engine
-from .ioc_collector import IOCCollectorEngine
 from .schemas import (
-    AdvancedStats,
-    CollectedIOCPage,
     DecoyTypes,
-    ExternalFetchResult,
     HoneypotCreateRequest,
     HoneypotInteractionRequest,
     IOCCollected,
-    IOCCollectorFetchRequest,
     IOCCollectRequest,
     IOCList,
     IOCSearchResult,
@@ -43,7 +36,6 @@ from .schemas import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["honeypot"])
-ioc_engine = IOCCollectorEngine()
 
 _DECOY_TEMPLATE = (Path(__file__).parent / 'templates' / 'bank_decoy.html').read_text(encoding='utf-8')
 _SESSION_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -116,40 +108,6 @@ def collect_ioc_data(req: IOCCollectRequest, request: Request, db: Session = Dep
 def list_collected_iocs(ioc_type: str | None = None, limit: int = Query(100, ge=1, le=1000), min_count: int = Query(1, ge=1)):
     return IOCList(data=honeypot_engine.list_iocs(ioc_type=ioc_type, limit=limit, min_count=min_count))
 
-
-@router.post("/ioc/fetch-external", response_model=ExternalFetchResult, summary="Pull IOCs from external feeds (admin)")
-def fetch_external_iocs(req: IOCCollectorFetchRequest, db: Session = Depends(get_db), _: APIKey = Depends(require_admin)):
-    try:
-        collected = ioc_engine.collect_all(include_sources=req.sources, limit=req.limit_per_source)
-    except Exception as exc:
-        logger.exception('External IOC collection failed')
-        raise HTTPException(502, 'Harici IOC kaynaklarına ulaşılamadı.') from exc
-    stored = service.persist_external_iocs(db, ioc_engine, collected)
-    logger.info('External IOC collection: %d collected, %d new', len(collected), stored)
-    return ExternalFetchResult(collected=len(collected), persisted=stored, stats=ioc_engine.get_stats(),
-                               samples=[ioc.to_dict() for ioc in collected[:10]])
-
-
-@router.get("/ioc/list-collected", response_model=CollectedIOCPage, summary="Collector cache with filters")
-def list_collected_iocs_advanced(
-    ioc_type: str | None = None,
-    threat_type: str | None = None,
-    min_risk_score: int = Query(0, ge=0, le=100),
-    source: str | None = None,
-    limit: int = Query(100, ge=1, le=1000),
-    offset: int = Query(0, ge=0),
-):
-    iocs = service.filtered_collected(ioc_engine, ioc_type=ioc_type, threat_type=threat_type,
-                                      min_risk_score=min_risk_score, source=source)
-    page = iocs[offset:offset + limit]
-    return CollectedIOCPage(total=len(iocs), returned=len(page), offset=offset, limit=limit,
-                            iocs=[ioc.to_dict() for ioc in page])
-
-
-@router.get("/ioc/stats-advanced", response_model=AdvancedStats)
-def get_ioc_stats_advanced():
-    stats = ioc_engine.get_stats()
-    return AdvancedStats(statistics=stats, insights=service.stats_insights(stats))
 
 
 @router.get("/ioc/search", response_model=IOCSearchResult, summary="Substring search over stored IOC values")

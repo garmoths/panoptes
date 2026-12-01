@@ -15,45 +15,6 @@ logger = logging.getLogger("aegis.event_listeners")
 
 
 # ─────────────────────────────────────────────
-# SUBSCRIBER: url.phishing_confirmed
-# Publisher: ai_analyzer/router.py
-# Action: PhishingURL tablosuna ekle
-# ─────────────────────────────────────────────
-
-def _on_url_phishing_confirmed(payload: dict[str, Any]) -> None:
-    url = payload.get("url", "")
-    payload.get("score", 0)
-    if not url:
-        return
-    try:
-        from app.database import SessionLocal
-        from app.models import PhishingURL
-
-        db = SessionLocal()
-        try:
-            url_hash = hashlib.sha256(url.encode()).hexdigest()
-            existing = db.query(PhishingURL).filter_by(url_hash=url_hash).first()
-            if not existing:
-                entry = PhishingURL(
-                    url=url[:2000],
-                    url_hash=url_hash,
-                    phish_id=f"ai-{url_hash[:16]}",
-                    status="active",
-                    online=True,
-                    target="unknown",
-                    submission_time=datetime.now(UTC),
-                )
-                db.add(entry)
-            db.commit()
-            logger.info(f"[EventBus] url.phishing_confirmed persisted: {url[:60]}")
-        finally:
-            db.close()
-    except Exception as exc:
-        logger.error(f"[EventBus] _on_url_phishing_confirmed error: {exc}", exc_info=True)
-        raise
-
-
-# ─────────────────────────────────────────────
 # SUBSCRIBER: honeypot.ioc_collected
 # Publisher: honeypot/ioc_api.py
 # Action: IndicatorOfCompromise blacklist güncellemesi
@@ -115,7 +76,6 @@ def register_event_listeners() -> None:
     from modules.shared.events import subscribe
 
     subscribe("report.pdf_requested", _on_pdf_requested)
-    subscribe("url.phishing_confirmed", _on_url_phishing_confirmed)
     subscribe("honeypot.ioc_collected", _on_honeypot_ioc_collected)
 
     logger.info("[EventBus] Tüm event listener'lar kayıt edildi")

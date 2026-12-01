@@ -1,9 +1,4 @@
 """Security and cross-process storage checks, isolated from external services."""
-import importlib.util
-import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -60,35 +55,3 @@ def test_public_registration_creates_only_free_accounts(auth_client, extra):
         assert key.role.value == "free"
         assert key.rate_limit_tier == "free"
 
-
-CACHE_SOURCE = Path(__file__).resolve().parents[1] / "modules/phishing_detector/cache_db.py"
-
-
-def load_cache():
-    # Load the storage unit without importing the scanner package and its network clients.
-    spec = importlib.util.spec_from_file_location("cache_under_test", CACHE_SOURCE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_scan_cache_uses_main_database():
-    from app.database import DB_FILE
-    cache = load_cache()
-    assert cache._db_path() == DB_FILE
-
-
-def test_worker_result_visible_to_separate_api_process(tmp_path, monkeypatch):
-    monkeypatch.setenv("RUNTIME_DB_PATH", str(tmp_path / "nested/runtime.db"))
-    program = """
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location('worker_cache', sys.argv[1])
-cache = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cache)
-assert cache.set_celery_job('job:example', {'status': 'complete', 'safety_score': 75})
-assert cache.set_celery_job('job:expired', {'status': 'complete'}, ttl_seconds=-10)
-"""
-    subprocess.run([sys.executable, "-c", program, str(CACHE_SOURCE)], check=True, env=os.environ.copy())
-    cache = load_cache()
-    assert cache.get_celery_job("job:example") == {"status": "complete", "safety_score": 75}
-    assert cache.get_celery_job("job:expired") is None

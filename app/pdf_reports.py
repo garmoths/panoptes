@@ -21,17 +21,17 @@ def generate_pdf(report):
     font_path = next((p for p in font_paths if p and Path(p).is_file()), None)
     if font_path is None:
         raise RuntimeError('Türkçe PDF fontu bulunamadı.')
-    if 'AegisReport' not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont('AegisReport', font_path))
+    if 'PanoptesReport' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('PanoptesReport', font_path))
     directory = Path(get_settings().pdf_output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f'rapor_{report.id}.pdf'
     styles = getSampleStyleSheet()
     for style in styles.byName.values():
-        style.fontName = 'AegisReport'
+        style.fontName = 'PanoptesReport'
         style.leading = 17
         style.textColor = colors.HexColor('#172033')
-    elements = [Paragraph('AegisNexus Güvenlik Raporu', styles['Title']), Spacer(1, 16)]
+    elements = [Paragraph('Panoptes Güvenlik Raporu', styles['Title']), Spacer(1, 16)]
     fields = [('Rapor', str(report.id)), ('Tarih', str(report.created_at)),
               ('Olay anlatımı', report.user_description), ('Korunma planı', report.protection_plan or 'Analiz kullanılamıyor.')]
     for title, value in fields:

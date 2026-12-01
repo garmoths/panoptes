@@ -40,10 +40,6 @@ class AppError(Exception):
             self.code = code
 
 
-class BadRequest(AppError):
-    status = 400
-
-
 class NotFound(AppError):
     status = 404
 
@@ -58,10 +54,6 @@ class Unprocessable(AppError):
 
 class ServiceUnavailable(AppError):
     status = 503
-
-
-class UpstreamError(AppError):
-    status = 502
 
 
 def error_body(status: int, detail: Any, code: str | None = None) -> dict[str, Any]:

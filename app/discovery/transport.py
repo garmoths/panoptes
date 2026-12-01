@@ -6,7 +6,7 @@ import requests
 
 from app.outbound import safe_get, validate_url
 
-UA = 'AegisNexus-Discovery/1.0'
+UA = 'Panoptes-Discovery/1.0'
 MAX_HTML = 1_000_000
 
 
