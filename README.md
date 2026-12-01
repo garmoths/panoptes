@@ -1,22 +1,25 @@
-# AegisNexus
+# Panoptes
 
-AegisNexus is an open-source, self-hosted cybersecurity platform. It combines phishing detection, threat-intelligence aggregation, AI-assisted message analysis, an IOC feed with a honeypot, SMS fraud checks and a phishing discovery crawler. One FastAPI backend serves them all, and a React + TypeScript UI sits on top.
+**Paste a suspicious link, SMS or e-mail. Get one verdict.**
 
-**Stack:** FastAPI · Pydantic v2 · SQLAlchemy 2 + Alembic · SQLite · Celery + Redis (Unix socket) · React 19 + TypeScript · Vite
+Panoptes is an open-source, self-hosted phishing checker that **decides on its own**. It needs no API key: it reads the URL, the page and the domain's age, weighs explainable signals into one 0–100 score, and then checks public phishing feeds (OpenPhish, PhishTank, Phishing Army) as independent confirmation.
+
+Named after Argus Panoptes, the hundred-eyed watchman of Greek myth.
+
+**Stack:** FastAPI · Pydantic v2 · SQLAlchemy 2 + Alembic · SQLite · Celery + Redis · React 19 + TypeScript · three.js · Vite
 
 ## Quick start
 
 Requirements: Python 3.11–3.13, Node.js 20.19+ or 22.12+ with npm, and `redis-server`. The launcher installs Redis for you if it's missing.
 
 ```bash
-git clone https://github.com/garmoths/AegisNexus.git
-cd AegisNexus
+git clone https://github.com/garmoths/AegisNexus.git panoptes
+cd panoptes
 cp .env.example .env     # optional: every setting has a default
 ./run.sh                 # installs deps, migrates, builds the UI, starts everything
-make create-admin        # in a second terminal: prints an admin API key once
 ```
 
-Then open http://127.0.0.1:8000 and sign in with that e-mail and key. API docs are at http://127.0.0.1:8000/docs.
+Open http://127.0.0.1:8000 and paste something. No account is needed to check content. API docs are at http://127.0.0.1:8000/docs; `make create-admin` prints an admin API key for the account, report and crawler endpoints.
 
 `./run.sh` creates `.venv`, installs dependencies, applies database migrations, builds the frontend and starts the API, Redis, the Celery worker and Celery beat. All data is stored in `data/`.
 
@@ -25,21 +28,40 @@ Then open http://127.0.0.1:8000 and sign in with that e-mail and key. API docs a
 ./run.sh stop            # stop everything
 ./run.sh --port 8001     # use another port
 ./run.sh --no-install    # skip install/build (after a first run)
-./run.sh --crawler       # standalone discovery console on :8010
 ```
 
-## Modules
+## How it decides
 
-| Module | API prefix | What it does |
+Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signals, each with a weight and a sentence you can read:
+
+- **Brand impersonation**: the page or URL names a brand (Garanti BBVA, e-Devlet, PTT, PayPal, … ~140 brands) but is not served from that brand's domains. A login form on `garantibbva.com.tr` is fine; the same form on `garanti-guvenlik.top` is not.
+- **Look-alike domains**: `paypa1`, `ziraatbnk`, punycode, brand names on free hosting (blogspot, pages.dev, weebly, …).
+- **Page behaviour**: card or password fields, forms that post to another site or a Telegram bot, homoglyph titles, wallet-drain wording, redirect stubs.
+- **Domain age** from RDAP, no WHOIS key needed.
+- **Message wording** for SMS and e-mail: cargo, penalty and reward scenarios, urgency, requests for passwords or codes.
+
+The score comes first. A listing in a public feed (or a URL an operator confirmed through the discovery crawler) is shown separately as confirmation.
+
+## Accuracy
+
+Measured with `make benchmark` on 600 live URLs collected on 2026-12-01: fresh OpenPhish phishing and Tranco-ranked legitimate sites (ranks 500–5000, excluding the engine's trusted list, plus 50 Turkish sites with login and payment pages). **Feeds were switched off**, so this is the engine alone. 259 pages were still online; the numbers below are on the held-out half, which was not used for tuning.
+
+| Threshold | Detection | False positives |
 |---|---|---|
-| Phishing detector | `/api/v2/phishing` | URL scans (quick checks, then a queued browser + threat-intel analysis), phishing database, per-user scan history |
-| Honeypot / IOC | `/api/v2/honeypot`, `/api/v2/ioc` | Decoy login page, IOC extraction and feeds, IP/hash reputation, STIX 2.1 export |
-| AI analyzer | `/api/v2/ai-analyzer` | Hybrid (rules + LLM) phishing/scam scoring for messages and raw e-mails |
-| SMS guard | `/api/v2/sms` | Explainable Turkish smishing rules with an IOC cross-check |
-| Discovery | `/api/v2/crawler` | CertStream/seed-driven crawler with human review before anything is published |
-| Workspace | `/api/v2/...` | Incident reports and PDFs, watchlists, notifications, feedback, admin |
+| "suspicious" or worse (risk ≥ 30) | **88%** | 3.2% |
+| "dangerous" (risk ≥ 60) | 56% | 1.1% |
 
-Every external integration (VirusTotal, Google Safe Browsing, AbuseIPDB, abuse.ch, Spamhaus, PhishTank, OTX, Gemini, Groq) is optional. Without a key, that source is skipped and the response says so.
+The sample is small (50 phishing / 93 legitimate pages in the held-out half), so treat the numbers as a direction, not a guarantee. Run the benchmark yourself to get a fresh set.
+
+## API
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v2/check` | Check a link, SMS or e-mail; returns `risk`, `level`, `signals[]`, `listed_in[]` |
+| `GET /api/v2/check/feeds` | Sizes of the mirrored public feeds |
+| `/api/v2/crawler/*` | Discovery crawler with human review (admin) |
+| `/api/v2/honeypot/*`, `/api/v2/ioc/*` | Decoy login page, local IOC store, STIX 2.1 export |
+| `/api/v2/auth`, `/reports`, `/admin` | Accounts, incident reports with PDF export, user management |
 
 ## API conventions
 
@@ -54,6 +76,15 @@ Every external integration (VirusTotal, Google Safe Browsing, AbuseIPDB, abuse.c
 
 All settings live in [`app/config.py`](app/config.py) as one typed `Settings` class, and every variable is documented in [`.env.example`](.env.example). Values are read from the environment first, then from `.env`. `LOG_FORMAT=json` switches to structured logs.
 
+## Interface
+
+One screen: paste the input, get one verdict card. On the right, a three.js metal coin cycles in order through what a phisher is after (coin → bank card → SIM → e-mail), with a smooth crossfade between objects; it speeds up and glitches while a scan runs and lands on the score when the verdict is in. Colour appears only for the verdict. Everything else stays black and monochrome.
+
+Fonts are self-hosted in `frontend-react/public/fonts/`, so no font CDN is involved:
+
+- **Schibsted Grotesk** (UI, headlines) and **IBM Plex Mono** (input, labels, numbers): SIL Open Font License 1.1
+- **Ngetic Modern** (the `panoptes` logotype): free personal-use version; commercial use needs the [commercial licence](https://creativemarket.com/sgtnirmana/284436193-Ngetic-Modern-Branding-Logo-Font)
+
 ## Development
 
 ```bash
@@ -63,6 +94,7 @@ make test        # pytest (backend) + vitest (frontend)
 make lint        # ruff + eslint
 make typecheck   # mypy + tsc
 make migrate     # alembic upgrade head
+make benchmark   # collect a fresh labelled set and measure the engine (network, ~10 min)
 ```
 
 Schema changes go through Alembic (`alembic revision --autogenerate -m "..."`). A test fails if the models and migrations drift apart.
