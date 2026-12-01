@@ -1,76 +1,53 @@
 ---
-name: aegis-frontend
-description: AegisNexus frontend (frontend-react) tasarım sistemi ve bileşen kaynakları. Bu projede herhangi bir UI ekranı, bileşen, stil, tema veya animasyon yazarken/değiştirirken ÖNCE bunu yükle. Hangi registry'den (Kobra, Aceternity, EasyUI, Rare UI, Amicro, Pin UI) ne alınacağını, neyin "AI slop" sayılıp kullanılmayacağını ve token/tipografi/hareket kurallarını içerir.
+name: panoptes-frontend
+description: Panoptes frontend (frontend-react) design rules. Load BEFORE writing or changing any UI, style, copy, animation or the three.js coin scene in this project. Covers the single-screen layout, the coin/dot-matrix/HUD concept, tokens, typography, motion and what not to add.
 ---
 
-# AegisNexus frontend
+# Panoptes frontend
 
-AegisNexus bir güvenlik analiz konsolu: kullanıcı URL tarar, IOC arar, sonuç okur. Arayüz **sakin, yoğun ve okunaklı** olmalı. Gösteriş değil, güven veren bir araç.
-Hedef his: Linear / Vercel dashboard / Kobra "quiet by default". Landing page değil.
+One screen: paste a link, SMS or e-mail, get one verdict. The page is black and monochrome; the only colour is the verdict. Reference feel: the Vercel Store hero (headline left, product right dissolving into a dot matrix) crossed with a "coin flip" motion study (a metal coin with corner marks and glitch while it is scanned).
 
-Proje: `frontend-react/` — React 19, Vite, Tailwind v4, shadcn (`new-york`, `components.json`), `framer-motion`, `lucide-react`. Kullanıcıya görünen metinler **Türkçe kalır**.
+Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No router, no state library, no component kit, no Tailwind. User-facing copy is Turkish.
 
-## 1. Slop yasakları (bunları ekleme, görürsen kaldır)
+## Structure
 
-- Tam ekran animasyonlu arka planlar: aurora, beams, meteors, shooting stars, vortex, sparkles, shader, grain/noise overlay, büyük radial glow.
-- Harf karıştıran / şifre çözen başlıklar (DecryptedText, Encrypted Text, Text Scramble, Glitch, Matrix rain). Başlık düz metindir.
-- Neon glow gölgeler (`box-shadow: 0 0 24px <accent>`), gradient border, moving/hover-border-gradient, border-beam.
-- Fare takip eden spotlight kartlar, 3D tilt, magnetic button, wobble/glare kart.
-- Köşe bracket'ları (`panel-corners`), `// EYEBROW` önekli mono etiketler, sürekli nabız atan (ping) noktalar.
-- Her şeyi vurgu rengine boyamak. Vurgu rengi bir ekranda **en fazla 1–2 yerde** (ana aksiyon, aktif sekme).
-- Sayfa geçişlerinde y-kaydırmalı fade, kartların sırayla "stagger" ile girmesi, sayı sayaçları (counter roll).
-- Gereksiz ikon: her başlığın yanına ikon koyma. İkon bir şey anlatıyorsa kullan.
-- Ses efektleri (Kobra Sound, Aceternity Keyboard, Pin UI sound cues) — güvenlik aracında yok.
+- `src/App.tsx`: nav, headline, the input box, example chips, the verdict card, the stat line, footer.
+- `src/lib/analyze.ts`: detects the input type and calls `/phishing/check-url` (polls queued scans), `/sms/analyze` or `/ai-analyzer/analyze`, then normalises every answer into one `Verdict`. Every backend call goes here, with a test in `analyze.test.ts`.
+- `src/coin/engine.ts`: the scene. The coin renders into an off-screen target; one composite shader dissolves the right side into a pulsing dot matrix, adds glitch slices and a scan line while scanning, and recedes the dots once the verdict lands.
+- `src/coin/textures.ts`: procedural coin faces on canvas (front: one large eye ringed by twenty small ones; back: the verdict). Faces are drawn rotated -90° because cylinder cap UVs run sideways.
+- `src/coin/CoinStage.tsx`: mounts the engine (lazy-loaded from App) and the corner marks framing the coin. No HUD tags, source names or link lines on the coin (removed on purpose).
 
-## 2. Token'lar
+## The coin is the story
 
-Tek kaynak: `src/theme.ts` (inline style'lar) + `src/index.css` `:root` değişkenleri (Tailwind/shadcn). İkisi aynı değerleri taşır; birini değiştirirsen diğerini de değiştir.
+- Rhythm is hold → whip-flip → hold (snappy ease, trail buffer leaves rings of light on fast flips), never a constant spin. Gyro rings and metal debris orbit the object and speed up with the action.
+- Mid-flip, edge-on, the coin may morph into a bank card, a SIM (SMS) or an envelope (e-mail) and back. It always lands on the coin, because the verdict lives on its back face.
+- **idle**: a flip every 1.5–3 s, light glitch on flips.
+- **scanning**: back-to-back fast flips, heavy glitch (band shifts, tears, blocks, negative flashes), scan line, the coin's back flicks through identity faces.
+- **result**: the coin flips twice and lands on its back face showing the score, tinted by level; the dot matrix pulls back so the score is readable.
 
-- **Nötrler:** zinc tabanlı gri skala. Arka plan `#09090b`, yüzey `#0f0f11` / `#141416`, kenar `#232327`, yumuşak kenar `#1b1b1f`.
-- **Metin:** `#ededef` (ana), `#a1a1aa` (ikincil), `#71717a` (soluk). Saf beyaz yok.
-- **Ana aksiyon:** `primary` = açık nötr `#ededef`, üstünde koyu metin (`theme.bg`). Ana buton ve seçili durum. Aktif gezinme `bg-muted`, odak halkası `#71717a`. Ekranda renkli "marka" vurgusu yok.
-- **Durum renkleri:** success `#4ade80` / warning `#facc15` / danger `#f87171` / info `#60a5fa` — sadece anlam taşıyan yerde (risk skoru, rozet, uyarı, istatistik değeri). Arka plan için %10 alfa, metin için tam renk. Nötr bilgi (toplam sayı vb.) `text` renginde kalır.
-- **Radius:** tek aile. Kontroller `8px`, kartlar `12px`. 16px+ kullanma.
-- **Kenar:** 1px hairline. Derinlik gerekirse çok hafif gölge; glow yok.
-- `theme.ts` renkleri 6 haneli hex kalmalı (kodda `theme.primary + '33'` gibi alfa ekleme var).
+## Tokens
 
-## 3. Tipografi
+- Background `#000`, surface `#0b0b0d`, line `#1f1f23`. Text `#ededef`, muted `#8f8f96`, faint `#55555c`.
+- Verdict colours, used only for the verdict card, the coin tint and the corner marks on a result: safe `#4ade80`, suspicious `#facc15`, danger `#f87171`, unknown `#a1a1aa`. Keep the values in `styles.css` and `TINT` in `engine.ts` in sync.
+- Radius: controls 9px, cards 14px, pills 999px. 1px hairlines, no glow shadows.
 
-- Tek aile: **Geist** (UI) + **Geist Mono** (URL, hash, IP, IOC değeri, kod). Space Grotesk vb. display font yok.
-- Boyutlar: gövde 14px, ikincil 13px, etiket 12px. Sayfa başlığı 20–24px, kart başlığı 14–15px/600.
-- Ağırlık: 400 ve 600 (gerekirse 500). 700'ü sadece büyük sayılarda.
-- Değişen sayılar `font-variant-numeric: tabular-nums`.
-- Büyük harf + geniş letter-spacing sadece küçük tablo başlıklarında (11px, `.06em`), gerisi normal case.
+## Typography
 
-## 4. Düzen
+Schibsted Grotesk for UI and headlines, IBM Plex Mono for input text, tags, labels and numbers (coin textures too). Both are self-hosted woff2 in `public/fonts/` (OFL, latin + latin-ext for Turkish) and declared in `src/fonts.css`; no Google Fonts CDN. The logo is the `Wordmark` SVG set in Ngetic Modern (`public/fonts/ngetic-modern.otf`) with a gunmetal lighting filter. Do not bring back Geist, Inter or other default "AI" fonts. Headline 40–68px / 600 / -0.045em. Body 15px, secondary 13px. Numbers `tabular-nums`. No eyebrow pill above the headline; the footer only carries the disclaimer.
 
-- Sol sabit sidebar (modüller) + içerik + isteğe bağlı sağ panel (canlı olaylar). İçerik max ~1120px.
-- Boşluk ölçeği 4'ün katları: 4, 8, 12, 16, 24, 32. Kart içi padding 16–20px.
-- Kartları iç içe koyma; bir kart içinde bölümleri `border-top` ile ayır.
-- Boş durumlar tasarlanmış olmalı: kısa başlık + bir cümle + (varsa) aksiyon. "Yükleniyor…" yerine Skeleton.
-- Mobil (375px): sidebar menüye döner, yatay scroll olmaz, tablolar kart listesine iner ya da kendi içinde kayar.
+## Motion
 
-## 5. Hareket
+- Motion explains state: spin speed, glitch and scan line mean "scanning"; the flip means "decided". The left column only animates the verdict card's 350ms rise and the meter fill.
+- Respect `prefers-reduced-motion`: no glitch, slow spin.
+- The engine pauses when the canvas is off-screen or the tab is hidden.
 
-- Süre 120–200ms, `ease-out`. Spring sadece küçük öğelerde (toggle, popover).
-- Hareket bir durumu anlatır: açılma/kapanma, yükleniyor, eklendi/silindi. Dekor için hareket yok.
-- Basılı durum: `scale(0.98)` yeterli. Hover: renk/arka plan değişimi, translateY yok.
-- `MotionConfig reducedMotion="user"` açık kalır; CSS animasyonları `prefers-reduced-motion` altında kapanır.
+## Don't add
 
-## 6. Bileşen seçerken sıra
+- More screens, sidebars, dashboards or tables. Admin, account, report and crawler features stay API-only (`/docs`).
+- Colour outside the verdict, except the cyan/thermal grade that flashes in the coin scene only while the object is flipping (the user asked for it; it never touches the page UI). Also no gradient borders, neon glows, cursor spotlights, sound.
+- New heavy dependencies. three.js is the one exception and stays behind `React.lazy`.
 
-1. Projede var mı? `src/components/ui/*` (shadcn: button, input, card, badge, tabs, dialog, alert, skeleton, label, separator, textarea). Önce bunları kullan/genişlet.
-2. Yoksa shadcn çekirdeği: `npx shadcn@latest add <name>` (table, select, dropdown-menu, tooltip, sheet, sonner, scroll-area…).
-3. Hâlâ yoksa harici registry — **sadece `references/catalog.md` içinde "uygun" listesinde olanlar**. Eklerken:
-   - Bileşeni bu dosyadaki token'lara çevir (renkleri `var(--…)`/`theme` ile değiştir, glow/gradient'leri sök).
-   - Yeni bağımlılık getiriyorsa (`motion`, `@base-ui/react`, `@tabler/icons-react`…) önce mevcut eşdeğerini kullan: `framer-motion` ≈ `motion/react`, ikonlar `lucide-react`.
-   - Ücretli/token isteyen bileşen ekleme (Kobra Pro, Aceternity Pro) — kullanıcı açıkça isterse.
-4. Katalogda yoksa kendin yaz; bu dosyadaki kurallara göre.
+## Before finishing
 
-Kurulum komutları ve kütüphane bazında "uygun / kaçın" listesi: **`references/catalog.md`**.
-
-## 7. Bitirmeden önce
-
-- `npm run typecheck && npm run lint && npm test && npm run build` (frontend-react içinde).
-- Tarayıcıda masaüstü + 375px mobil kontrol; `scrollWidth === clientWidth`.
-- Ekrana bak ve sor: "Bunu bir güvenlik analisti 8 saat açık tutar mı?" Göz yoruyorsa sadeleştir.
+- `npm run typecheck && npm run lint && npm test && npm run build` inside `frontend-react`.
+- Look at 1280×800 and 375×812: no horizontal scroll (`scrollWidth === clientWidth`), the coin stays inside the stage, the verdict is readable on the landed coin.

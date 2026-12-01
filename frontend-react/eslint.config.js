@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'dist-crawler']),
+  globalIgnores(['dist']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -20,14 +20,8 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // `motion.div` style namespaces and PascalCase components are used as values in JSX.
-      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^([A-Z_]|motion|AnimatePresence)', argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
-  },
-  {
-    // shadcn/ui files export cva variant helpers next to the component.
-    files: ['src/components/ui/**/*.tsx', 'src/modules/shared.tsx'],
-    rules: { 'react-refresh/only-export-components': 'off' },
   },
   {
     files: ['src/**/*.test.{ts,tsx}'],

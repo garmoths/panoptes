@@ -1,0 +1,177 @@
+/* Panoptes — black, monochrome, colour only for the verdict. */
+/* Wordmark only. Personal-use licence: the file is git-ignored. */
+@font-face {
+  font-family: 'Ngetic Modern';
+  src: url('/fonts/ngetic-modern.otf') format('opentype');
+  font-display: swap;
+}
+
+:root {
+  --bg: #000;
+  --fg: #ededef;
+  --muted: #8f8f96;
+  --faint: #55555c;
+  --line: #1f1f23;
+  --surface: #0b0b0d;
+  --safe: #4ade80;
+  --suspicious: #facc15;
+  --danger: #f87171;
+  --unknown: #a1a1aa;
+  --sans: 'Schibsted Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+
+.page { min-height: 100%; display: flex; flex-direction: column; }
+
+/* ── Nav ─────────────────────────────────────────── */
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px clamp(16px, 4vw, 40px);
+  position: relative; z-index: 2;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
+.wordmark { display: block; width: auto; height: 52px; margin: -6px 0; overflow: visible; }
+.wordmark-text { font-family: 'Ngetic Modern', Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
+@media (max-width: 640px) { .wordmark { height: 42px; margin: -4px 0; } }
+.nav-links { display: flex; gap: 6px; }
+.nav-links a { font-size: 13px; color: var(--muted); padding: 6px 12px; border-radius: 999px; transition: color .15s, background .15s; }
+.nav-links a:hover { color: var(--fg); background: #ffffff0f; }
+
+/* ── Hero ────────────────────────────────────────── */
+.hero {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 24px;
+  padding: 0 0 0 clamp(16px, 6vw, 88px);
+  min-height: 560px;
+}
+.copy { max-width: 520px; padding: clamp(24px, 9vh, 96px) 0 32px; position: relative; z-index: 2; }
+
+h1 {
+  font-size: clamp(40px, 5.6vw, 68px);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-weight: 600;
+}
+.lede { margin-top: 18px; color: var(--muted); font-size: 16px; max-width: 440px; }
+
+/* ── Input ───────────────────────────────────────── */
+.box {
+  margin-top: 32px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+  transition: border-color .15s;
+}
+.box:focus-within { border-color: #3a3a40; }
+.box[data-busy='true'] { border-color: #3a3a40; }
+.box textarea {
+  display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent;
+  color: var(--fg); font: 14px/1.5 var(--mono); padding: 16px 16px 4px; min-height: 52px;
+}
+.box textarea::placeholder { color: var(--faint); }
+.box-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; }
+.kind { font: 500 11px var(--mono); letter-spacing: .08em; color: var(--faint); }
+.box button {
+  background: var(--fg); color: #000; border: 0; border-radius: 9px;
+  padding: 8px 16px; font-size: 14px; font-weight: 500; transition: opacity .15s, transform .1s;
+}
+.box button:active { transform: scale(.98); }
+.box button:disabled { opacity: .35; cursor: default; }
+
+.examples { margin-top: 14px; font-size: 13px; color: var(--faint); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.examples button {
+  background: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px;
+  font-size: 12px; color: var(--muted); transition: color .15s, border-color .15s;
+}
+.examples button:hover { color: var(--fg); border-color: #3a3a40; }
+
+.error { margin-top: 16px; color: var(--danger); font-size: 14px; }
+.stat { margin-top: 28px; font: 12px var(--mono); color: var(--faint); }
+.stat b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ── Verdict ─────────────────────────────────────── */
+.verdict {
+  --c: var(--unknown);
+  margin-top: 20px; padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  background: color-mix(in srgb, var(--c) 6%, transparent);
+  border-radius: 14px;
+  animation: rise .35s ease-out both;
+}
+.verdict[data-level='safe'] { --c: var(--safe); }
+.verdict[data-level='suspicious'] { --c: var(--suspicious); }
+.verdict[data-level='danger'] { --c: var(--danger); }
+.verdict-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.verdict h2 { font-size: 20px; letter-spacing: -0.02em; font-weight: 600; color: var(--c); }
+.score { font: 13px var(--mono); color: var(--muted); white-space: nowrap; }
+.score b { font-size: 22px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.meter { margin-top: 12px; height: 3px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--c); animation: grow .9s cubic-bezier(.2, .8, .2, 1) both; }
+.summary { margin-top: 14px; font-size: 14px; color: var(--fg); }
+.confirm { margin-top: 14px; font: 12px/1.5 var(--mono); color: var(--muted); }
+.confirm[data-hit='true'] { color: var(--fg); }
+.confirm b { font-weight: 500; color: var(--c); }
+.verdict ul.good li::marker { color: var(--safe); }
+.verdict ul { margin-top: 10px; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+.advice { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ffffff12; font-size: 13px; color: var(--muted); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes grow { from { width: 0; } }
+
+/* ── Stage ───────────────────────────────────────── */
+.stage { position: sticky; top: 0; align-self: start; height: min(calc(100vh - 140px), 760px); min-height: 480px; overflow: hidden; }
+.stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage-fallback { position: absolute; inset: 0; margin: auto; width: 40%; opacity: .7; }
+/* Fade the canvas into the page on the left so it has no hard edge. */
+.stage::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 18%; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, var(--bg), transparent);
+}
+
+.hud { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.hud path { fill: none; stroke: #ffffff; stroke-width: 1.25; opacity: .35; transition: opacity .3s; }
+.stage[data-phase='scanning'] .hud path { opacity: .9; }
+.stage[data-phase='result'] .hud path { stroke: var(--verdict, #ffffff); opacity: .7; }
+.stage[data-level='safe'] { --verdict: var(--safe); }
+.stage[data-level='suspicious'] { --verdict: var(--suspicious); }
+.stage[data-level='danger'] { --verdict: var(--danger); }
+.stage[data-level='unknown'] { --verdict: var(--unknown); }
+/* Hidden until the engine pins it (it sets opacity every frame). */
+
+/* ── Footer ──────────────────────────────────────── */
+.foot {
+  display: flex; justify-content: flex-end; gap: 16px; flex-wrap: wrap;
+  padding: 18px clamp(16px, 4vw, 40px); border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--faint);
+}
+
+/* ── Small screens: stage on top, copy below ─────── */
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; padding: 0 16px; gap: 0; min-height: 0; }
+  .stage { order: -1; position: relative; height: 340px; min-height: 0; margin: 0 -16px; }
+  .stage::before { inset: auto 0 0 0; width: auto; height: 30%; background: linear-gradient(0deg, var(--bg), transparent); }
+  .copy { padding: 0 0 32px; max-width: none; }
+  h1 { margin-top: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdict, .meter span { animation: none; }
+}

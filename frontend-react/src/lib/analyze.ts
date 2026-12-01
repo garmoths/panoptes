@@ -1,0 +1,88 @@
+/**
+ * The single backend call: POST /api/v2/check runs Panoptes' own engine (no API
+ * keys) and reports which public phishing feeds also list the URL.
+ */
+
+export type InputKind = 'url' | 'sms' | 'email'
+export type Level = 'safe' | 'suspicious' | 'danger' | 'unknown'
+export type Group = 'url' | 'brand' | 'content' | 'age'
+
+export interface Signal { code: string; weight: number; reason: string; group: Group }
+
+export interface Verdict {
+  kind: InputKind
+  level: Level
+  risk: number
+  headline: string
+  /** Evidence that raised the score, strongest first. */
+  reasons: string[]
+  /** Evidence that lowered it (trusted domain, old domain). */
+  reassurances: string[]
+  signals: Signal[]
+  /** Public feeds that list the URL: independent confirmation. */
+  listedIn: string[]
+  checked: Group[]
+  target: string
+  reachable: boolean | null
+}
+
+export interface CheckResponse {
+  kind: InputKind; risk: number; level: Exclude<Level, 'unknown'>; signals: Signal[]
+  listed_in: string[]; target: string; reachable: boolean | null; title: string; checked: Group[]
+}
+
+const API = import.meta.env.VITE_API_BASE_URL || '/api/v2'
+const URL_RE = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i
+
+export const FEEDS = ['OpenPhish', 'PhishTank', 'Phishing Army'] as const
+
+export function detectKind(text: string): InputKind {
+  const t = text.trim()
+  if (!/\s/.test(t) && URL_RE.test(t)) return 'url'
+  if (/^(from|subject|kimden|konu|to|date):/im.test(t) || t.length > 400 || t.split('\n').length > 6) return 'email'
+  return 'sms'
+}
+
+const HEADLINES: Record<Level, string> = {
+  safe: 'Belirgin bir tehdit yok',
+  suspicious: 'Dikkatli ol',
+  danger: 'Bu bir tuzak olabilir',
+  unknown: 'Kesin karar verilemedi',
+}
+
+export function toVerdict(d: CheckResponse): Verdict {
+  // A link we could not open and that raised nothing is "unknown", not "safe".
+  const level: Level = d.level === 'safe' && d.reachable === false && d.signals.every(s => s.weight <= 0) ? 'unknown' : d.level
+  return {
+    kind: d.kind, level, risk: d.risk, headline: HEADLINES[level],
+    reasons: d.signals.filter(s => s.weight > 0).map(s => s.reason).slice(0, 6),
+    reassurances: d.signals.filter(s => s.weight < 0).map(s => s.reason),
+    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, reachable: d.reachable,
+  }
+}
+
+async function parse<T>(r: Response): Promise<T> {
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    const detail = (data as { detail?: unknown }).detail
+    throw new Error(r.status === 429 ? 'Çok fazla istek gönderildi. Biraz bekleyip yeniden dene.' : typeof detail === 'string' ? detail : 'Sunucuya ulaşılamadı.')
+  }
+  return data as T
+}
+
+export async function analyze(text: string, signal?: AbortSignal): Promise<Verdict> {
+  const r = await fetch(`${API}/check`, {
+    method: 'POST', credentials: 'include', signal,
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.trim() }),
+  })
+  return toVerdict(await parse<CheckResponse>(r))
+}
+
+/** Total entries across the mirrored public feeds. */
+export async function fetchStats(): Promise<{ known: number } | null> {
+  try {
+    const d = await parse<{ feeds: Record<string, number> }>(await fetch(`${API}/check/feeds`))
+    const known = Object.values(d.feeds).reduce((a, b) => a + b, 0)
+    return known > 0 ? { known } : null
+  } catch { return null }
+}
