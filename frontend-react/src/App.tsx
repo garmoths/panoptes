@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
 import { analyze, detectKind, type InputKind, type Verdict } from './lib/analyze'
 import Wordmark from './Wordmark'
@@ -17,6 +17,21 @@ const EXAMPLES: { label: string; text: string }[] = [
 const REPO = 'https://github.com/garmoths/panoptes'
 /** Reasons shown before "+N more": enough to explain, short enough to fit one screen. */
 const TOP_REASONS = 3
+
+/** Risk out of 100 as a ring that fills in the verdict colour. */
+function ScoreRing({ value }: { value: number }) {
+  const r = 26, c = 2 * Math.PI * r
+  return (
+    <div className="ring" role="img" aria-label={`Risk ${value} / 100`}>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r={r} className="ring-track" />
+        <circle cx="32" cy="32" r={r} className="ring-fill" strokeDasharray={c}
+          style={{ '--off': c * (1 - Math.min(Math.max(value, 2), 100) / 100), '--full': c } as CSSProperties} />
+      </svg>
+      <span><b>{value}</b><i>/100</i></span>
+    </div>
+  )
+}
 
 export default function App() {
   const [text, setText] = useState('')
@@ -64,6 +79,8 @@ export default function App() {
       await new Promise(r => setTimeout(r, Math.max(0, 1400 - (performance.now() - started))))
       if (ctrl.signal.aborted) return
       setResult(v); setPhase('result')
+      // Let the box fold to three lines so the verdict has the room.
+      input.current?.blur()
     } catch (err) {
       if (ctrl.signal.aborted) return
       setError(err instanceof Error ? err.message : 'Bir şeyler ters gitti.')
@@ -76,6 +93,15 @@ export default function App() {
   }
 
   const kind = text.trim() ? detectKind(text) : null
+  const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText
+
+  const paste = async () => {
+    try {
+      const clip = await navigator.clipboard.readText()
+      if (clip.trim()) { reset(); setText(clip) }
+    } catch { /* permission denied: the user can still paste by hand */ }
+    input.current?.focus()
+  }
 
   return (
     <div className="page">
@@ -91,7 +117,7 @@ export default function App() {
 
       <main className="hero">
         <section className="copy" data-phase={phase}>
-          <h1>Oltaya düşmeden<br />önce gör.</h1>
+          <h1>Oltaya düşmeden<br /><em>önce gör.</em></h1>
           <p className="lede">Şüpheli bir link, SMS ya da e-posta mı geldi? Yapıştır, Panoptes saniyeler içinde tek bir hüküm versin.</p>
 
           <form className="box" data-busy={phase === 'scanning'} onSubmit={submit}>
@@ -103,10 +129,20 @@ export default function App() {
               onKeyDown={onKey}
             />
             <div className="box-bar">
-              <span className="kind">{kind ? KIND_LABEL[kind] : ''}</span>
-              <button type="submit" disabled={!text.trim() || phase === 'scanning'}>
-                {phase === 'scanning' ? 'Taranıyor…' : 'Kontrol et'}
-              </button>
+              {kind
+                ? <span className="kind">{KIND_LABEL[kind]}</span>
+                : canPaste && (
+                  <button type="button" className="paste" onClick={paste}>
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="9" height="11.5" rx="1.5" /><path d="M6 2.5h4v2H6z" /></svg>
+                    Panodan yapıştır
+                  </button>
+                )}
+              <span className="actions">
+                {text.trim() && phase !== 'scanning' && <kbd aria-hidden="true">Enter ↵</kbd>}
+                <button type="submit" disabled={!text.trim() || phase === 'scanning'}>
+                  {phase === 'scanning' ? 'Taranıyor…' : 'Kontrol et'}
+                </button>
+              </span>
             </div>
           </form>
 
@@ -123,10 +159,12 @@ export default function App() {
             {result && (
               <article className="verdict" data-level={result.level} ref={card}>
                 <div className="verdict-head">
-                  <h2>{result.headline}</h2>
-                  {result.risk != null && <span className="score"><b>{result.risk}</b>/100</span>}
+                  <div>
+                    <p className="verdict-kicker">{KIND_LABEL[result.kind]} · HÜKÜM</p>
+                    <h2>{result.headline}</h2>
+                  </div>
+                  {result.risk != null && <ScoreRing value={result.risk} />}
                 </div>
-                {result.risk != null && <div className="meter"><span style={{ width: `${Math.max(result.risk, 2)}%` }} /></div>}
                 {result.listedIn.length > 0
                   ? <p className="confirm" data-hit="true"><b>{result.listedIn.length} oltalama listesinde kayıtlı:</b> {result.listedIn.join(', ')}</p>
                   : result.kind === 'url' || result.target ? <p className="confirm">Bilinen oltalama listelerinde kaydı yok. Hüküm Panoptes'in kendi incelemesine dayanıyor.</p> : null}

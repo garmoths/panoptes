@@ -221,6 +221,15 @@ export class CoinEngine {
   private observer: ResizeObserver
   private io: IntersectionObserver
   private reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // The object leans toward the mouse; smoothed so it reads as weight, not jitter.
+  private pointer = { x: 0, y: 0 }
+  private tilt = { x: 0, y: 0 }
+  private onPointer = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const r = this.canvas.getBoundingClientRect()
+    this.pointer.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2)))
+    this.pointer.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2)))
+  }
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -333,6 +342,7 @@ export class CoinEngine {
     this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting })
     this.io.observe(canvas)
     this.resize()
+    if (!this.reduced) window.addEventListener('pointermove', this.onPointer, { passive: true })
     this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -489,8 +499,11 @@ export class CoinEngine {
     const turned = Math.hypot(this.flipX - prevX, this.flipY - prevY) / Math.max(dt, 1e-3)
     this.angularSpeed += (turned - this.angularSpeed) * Math.min(dt * 12, 1)
     // Sway: a slow drift so the object never looks frozen while holding.
-    this.coin.rotation.x = this.flipX + Math.sin(this.time * 0.6) * 0.1 - 0.06
-    this.coin.rotation.y = this.flipY + Math.sin(this.time * 0.45) * 0.16 + 0.22
+    const ease = Math.min(dt * 4, 1)
+    this.tilt.x += (this.pointer.y * 0.22 - this.tilt.x) * ease
+    this.tilt.y += (this.pointer.x * 0.3 - this.tilt.y) * ease
+    this.coin.rotation.x = this.flipX + Math.sin(this.time * 0.6) * 0.1 - 0.06 + this.tilt.x
+    this.coin.rotation.y = this.flipY + Math.sin(this.time * 0.45) * 0.16 + 0.22 + this.tilt.y
     this.coin.rotation.z = Math.sin(this.time * 0.4) * 0.05
     this.key.position.x = -1.8 + Math.sin(this.time * 0.35) * 1.4
     this.key.position.y = 2.6 + Math.cos(this.time * 0.27) * 0.7
@@ -501,6 +514,8 @@ export class CoinEngine {
     this.orbit += dt * pace
     this.rings.children.forEach((g, i) => { g.rotation.z = this.orbit * (i ? -0.7 : 0.5); g.rotation.y += dt * pace * 0.05 * (i ? 1 : -1) })
     this.rings.position.y = this.coin.position.y * 0.5
+    // Rings lean less than the object: a hint of depth between the layers.
+    this.rings.rotation.set(this.tilt.x * 0.45, this.tilt.y * 0.45, 0)
     this.debrisSeed.forEach((d, i) => {
       const a = d.phase + this.orbit * d.speed
       const x = Math.cos(a) * d.r, y = Math.sin(a) * d.r * 0.35, z = Math.sin(a) * d.r
@@ -603,6 +618,7 @@ export class CoinEngine {
 
   dispose() {
     cancelAnimationFrame(this.raf)
+    window.removeEventListener('pointermove', this.onPointer)
     this.observer.disconnect()
     this.io.disconnect()
     this.textures.forEach(t => t.dispose())

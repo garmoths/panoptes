@@ -33,7 +33,7 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## Typography
 
-Schibsted Grotesk for UI and headlines, IBM Plex Mono for input text, tags, labels and numbers (coin textures too). Both are self-hosted woff2 in `public/fonts/` (OFL, latin + latin-ext for Turkish) and declared in `src/fonts.css`; no Google Fonts CDN. The logo is the `Wordmark` SVG set in Ngetic Modern (`public/fonts/ngetic-modern.otf`) with a gunmetal lighting filter. Do not bring back Geist, Inter or other default "AI" fonts. Headline 40–68px / 600 / -0.045em. Body 15px, secondary 13px. Numbers `tabular-nums`. No eyebrow pill above the headline; the footer only carries the disclaimer.
+Schibsted Grotesk for UI, headlines and the input text; IBM Plex Mono for tags, labels, kickers and small numbers (coin textures too). The headline's promise (`<em>önce gör.</em>`) is set in Instrument Serif italic at 1.12em in the soft tone: the only serif in the UI, used nowhere else. Both are self-hosted woff2 in `public/fonts/` (OFL, latin + latin-ext for Turkish) and declared in `src/fonts.css`; no Google Fonts CDN. The logo is the `Wordmark` SVG set in Ngetic Modern (`public/fonts/ngetic-modern.otf`) with a gunmetal lighting filter. Do not bring back Geist, Inter or other default "AI" fonts. Headline 40–68px / 600 / -0.045em (it shrinks to 28–38px and the lede hides once a verdict is on screen, so the card fits without scrolling). Lede 17px, body 14–16px, secondary 13px. Numbers `tabular-nums`. No eyebrow pill above the headline; the footer only carries the disclaimer.
 
 ## Motion
 
