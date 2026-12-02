@@ -77,6 +77,12 @@ class Settings(BaseSettings):
     certstream_rate: int = Field(20, ge=1, validation_alias=_env('CERTSTREAM_RATE'))
     certstream_threshold: int = Field(40, validation_alias=_env('CERTSTREAM_THRESHOLD'))
 
+    # ── Training dataset (modules/dataset) ────────────────────────────────
+    dataset_enabled: bool = True
+    dataset_phish_per_run: int = Field(200, ge=0, le=2000)
+    dataset_legit_per_run: int = Field(100, ge=0, le=2000)
+    dataset_screenshots: bool = True
+
     @field_validator('*', mode='before')
     @classmethod
     def _split_csv(cls, value: Any, info) -> Any:

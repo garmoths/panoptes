@@ -2,6 +2,7 @@
 
     python scripts/benchmark.py collect   # fetch a fresh labelled snapshot set (network, ~10 min)
     python scripts/benchmark.py score     # score the snapshots with lists OFF and print metrics
+    python scripts/benchmark.py score --dataset   # score the daily-collected set in data/dataset/ instead
 
 Phishing comes from the current OpenPhish feed, legitimate sites from the
 Tranco ranking (ranks 500-5000, excluding domains on the engine's trusted list
@@ -83,8 +84,14 @@ def held_out(url: str) -> bool:
     return int(hashlib.sha256(url.encode()).hexdigest(), 16) % 2 == 1
 
 
-def score(show_misses: bool) -> None:
-    rows = [r for r in _load() if r['status'] and r['status'] < 400 and len(r['html']) > 200]
+def _load_dataset() -> list[dict]:
+    from modules.dataset.store import Store
+    return [{'url': s.url, 'label': s.label, 'final_url': s.final_url, 'status': s.status, 'html': s.html} for s in Store().load()]
+
+
+def score(show_misses: bool, dataset: bool = False) -> None:
+    loaded = _load_dataset() if dataset else _load()
+    rows = [r for r in loaded if r['status'] and r['status'] < 400 and len(r['html']) > 200]
     def one(r):
         page = Page(r['final_url'], r['status'], r['html'])
         res = analyze_url(r['url'], fetch=lambda _u, p=page: p, use_lists=False)
@@ -100,7 +107,7 @@ def score(show_misses: bool) -> None:
             fpr = sum(x >= thr for x in n) / max(len(n), 1)
             print(f'  {name:9} {label:12} detection {tpr:6.1%}  false-positive {fpr:6.1%}   (phish={len(p)}, legit={len(n)})')
 
-    print(f'K={engine_score.K}  reachable rows: {len(results)} (of {len(_load())})')
+    print(f'K={engine_score.K}  reachable rows: {len(results)} (of {len(loaded)})')
     report('tune', [x for x in results if not held_out(x[0]['url'])])
     report('held-out', [x for x in results if held_out(x[0]['url'])])
 
@@ -128,8 +135,9 @@ if __name__ == '__main__':
     ap.add_argument('--phish', type=int, default=300)
     ap.add_argument('--legit', type=int, default=300)
     ap.add_argument('--misses', action='store_true')
+    ap.add_argument('--dataset', action='store_true', help='score data/dataset/ (daily collector) instead of the snapshot file')
     ap.add_argument('--k', type=float, help='override the squash constant')
     a = ap.parse_args()
     if a.k:
         engine_score.K = a.k
-    collect(a.phish, a.legit) if a.cmd == 'collect' else score(a.misses)
+    collect(a.phish, a.legit) if a.cmd == 'collect' else score(a.misses, a.dataset)

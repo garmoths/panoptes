@@ -33,6 +33,7 @@ celery_app = Celery(
         "app.workflow_tasks",
         "app.discovery.tasks",
         "modules.engine.tasks",
+        "modules.dataset.tasks",
     ],
 )
 
@@ -66,6 +67,7 @@ celery_app.conf.update(
         'engine-feeds-refresh': {'task': 'modules.engine.tasks.refresh_feeds', 'schedule': crontab(minute=20, hour='*/6')},
         'outbox-delivery': {'task': 'app.workflow_tasks.deliver_outbox', 'schedule': 30.0},
         'watchlist-check': {'task': 'app.workflow_tasks.check_watchlist', 'schedule': 3600.0},
+        'dataset-collect-daily': {'task': 'modules.dataset.tasks.collect_daily', 'schedule': crontab(minute=40, hour=4)},
         'purge-expired-credentials': {'task': 'app.workflow_tasks.purge_expired_credentials', 'schedule': crontab(minute=15, hour=3)},
 
     },

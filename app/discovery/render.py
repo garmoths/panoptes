@@ -1,12 +1,21 @@
 """Disposable browser capture. No forms, downloads, websocket or private-network access."""
+import contextlib
 import json
 import sys
 from pathlib import Path
 
-from app.config import get_settings
+from app.config import DATA_DIR, get_settings
 from app.discovery.analysis import canonical_url
 from app.discovery.transport import UA, robots_allows
 from app.outbound import safe_request
+
+
+def detected_chromium() -> str:
+    """The Chromium ./run.sh found on this machine, so commands run outside it use the same browser."""
+    try:
+        return (DATA_DIR / 'local' / 'chromium.path').read_text().strip()
+    except OSError:
+        return ''
 
 
 def capture(url, token, exclusions):
@@ -14,7 +23,7 @@ def capture(url, token, exclusions):
     if not token.isalnum() or len(token) != 32:
         raise ValueError('Invalid capture identity')
     with sync_playwright() as p:
-        executable = get_settings().chromium_path
+        executable = get_settings().chromium_path or detected_chromium()
         browser = p.chromium.launch(headless=True, executable_path=executable or None)
         context = browser.new_context(service_workers='block', accept_downloads=False, user_agent=UA)
         context.add_init_script("Object.defineProperty(window, 'RTCPeerConnection', {value: undefined}); Object.defineProperty(window, 'WebTransport', {value: undefined}); HTMLFormElement.prototype.submit = function(){}; HTMLFormElement.prototype.requestSubmit = function(){}; document.addEventListener('submit', e => e.preventDefault(), true);")
@@ -28,7 +37,7 @@ def capture(url, token, exclusions):
                 _, host, _ = canonical_url(request.url)
                 if url.startswith('https:') and request.url.startswith('http:'):
                     return route.abort()
-                if count > 30 or total > 5_000_000 or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
+                if count > 60 or total > 8_000_000 or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
                     return route.abort()
                 if request.resource_type in ('media', 'websocket', 'font'):
                     return route.abort()
@@ -50,7 +59,10 @@ def capture(url, token, exclusions):
             response = page.goto(url, wait_until='domcontentloaded', timeout=20000)
             if response is None or not 200 <= response.status < 300:
                 return {}
-            page.wait_for_timeout(500)
+            # Script-built pages (SPA phishing kits) draw after DOMContentLoaded: give them a moment.
+            with contextlib.suppress(Exception):  # long-polling pages never go idle; capture what is there
+                page.wait_for_load_state('networkidle', timeout=4000)
+            page.wait_for_timeout(600)
             _, final_host, _ = canonical_url(page.url)
             if any(final_host == h or final_host.endswith('.' + h) for h in exclusions):
                 return {}

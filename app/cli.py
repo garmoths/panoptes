@@ -2,9 +2,12 @@
 
 Commands
 --------
-create-admin   Create (or promote) an admin user and print a new API key once.
+create-admin     Create (or promote) an admin user and print a new API key once.
+dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
+dataset-stats    Print how many samples the dataset holds.
 """
 import argparse
+import json
 import sys
 
 from app.auth import generate_api_key
@@ -34,9 +37,21 @@ def main(argv: list[str] | None = None) -> int:
     admin = commands.add_parser('create-admin', help='create or promote an admin user')
     admin.add_argument('--email')
     admin.add_argument('--name')
+    ds = commands.add_parser('dataset-collect', help='snapshot new phishing and legitimate pages')
+    ds.add_argument('--phish', type=int, default=200)
+    ds.add_argument('--legit', type=int, default=100)
+    ds.add_argument('--no-screenshots', action='store_true')
+    commands.add_parser('dataset-stats', help='print dataset sample counts')
     args = parser.parse_args(argv)
 
-    if args.command == 'create-admin':
+    if args.command == 'dataset-collect':
+        from modules.dataset import collect
+        result = collect.run(args.phish, args.legit, screenshots=not args.no_screenshots)
+        sys.stdout.write(json.dumps(result, indent=2) + '\n')
+    elif args.command == 'dataset-stats':
+        from modules.dataset.store import Store
+        sys.stdout.write(json.dumps(Store().stats(), indent=2) + '\n')
+    elif args.command == 'create-admin':
         email = args.email or input('Email: ').strip()
         name = args.name if args.name is not None else (input('Full name (optional): ').strip() or None)
         key = create_admin(email, name)
