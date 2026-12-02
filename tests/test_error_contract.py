@@ -49,7 +49,7 @@ def test_validation_error_envelope_keeps_field_list():
 
 
 def test_unhandled_exception_is_500_without_leaking_internals(caplog):
-    with caplog.at_level(logging.ERROR, logger='aegis.errors'):
+    with caplog.at_level(logging.ERROR, logger='panoptes.errors'):
         response = build_client().get('/api/v2/_test/boom')
     body = assert_envelope(response, 500, 'internal_error')
     assert 'secret internal detail' not in json.dumps(body)
@@ -72,16 +72,16 @@ def test_incoming_request_id_is_reused_and_invalid_one_replaced():
 
 
 def test_access_log_has_no_query_string(caplog):
-    with caplog.at_level(logging.INFO, logger='aegis.access'):
+    with caplog.at_level(logging.INFO, logger='panoptes.access'):
         build_client().get('/api/v2/does-not-exist?url=https://private.example/token')
-    lines = [r.getMessage() for r in caplog.records if r.name == 'aegis.access']
+    lines = [r.getMessage() for r in caplog.records if r.name == 'panoptes.access']
     assert lines and all('private.example' not in line for line in lines)
 
 
 def test_json_formatter_includes_request_id():
     token = request_id_var.set('req-1')
     try:
-        record = logging.LogRecord('aegis', logging.INFO, __file__, 1, 'hello %s', ('world',), None)
+        record = logging.LogRecord('panoptes', logging.INFO, __file__, 1, 'hello %s', ('world',), None)
         RequestIdFilter().filter(record)
         payload = json.loads(JsonFormatter().format(record))
     finally:

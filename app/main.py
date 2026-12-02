@@ -27,7 +27,7 @@ from modules import honeypot_router
 from modules.engine.router import router as engine_router
 from modules.honeypot.ioc_api import router as honeypot_ioc_router
 
-logger = logging.getLogger("aegis")
+logger = logging.getLogger("panoptes")
 
 API_VERSION = "2.1.0"
 REACT_BUILD_DIR = ROOT_DIR / "frontend-react" / "dist"

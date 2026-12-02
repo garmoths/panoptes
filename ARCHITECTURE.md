@@ -9,7 +9,7 @@ flowchart LR
         MW["RequestContext → CORS → RateLimit<br/>middleware"] --> R["Routers<br/>modules/*/router.py"]
         R --> S["Services<br/>modules/*/service.py"]
     end
-    S --> DB[("SQLite<br/>data/aegis.db")]
+    S --> DB[("SQLite<br/>data/panoptes.db")]
     S --> RT[("Runtime store<br/>data/runtime.db")]
     S -->|enqueue| Q[("Redis<br/>Unix socket")]
     Q --> W["Celery worker<br/>phishing + default queues"]
@@ -93,7 +93,7 @@ Tasks are idempotent and use leases in the runtime store, so overlapping runs an
 
 ## Data
 
-- `data/aegis.db` is the application database (users, keys, reports, IOCs, crawler state and crawler-confirmed URLs). SQLite runs in WAL mode with foreign keys on.
+- `data/panoptes.db` is the application database (users, keys, reports, IOCs, crawler state and crawler-confirmed URLs). SQLite runs in WAL mode with foreign keys on.
 - `data/engine/` holds the mirrored feeds and the RDAP cache. `data/benchmark/` holds benchmark snapshots. Both can be deleted and rebuilt.
 - `data/runtime.db` holds short-lived coordination data: rate-limit counters, leases and worker heartbeats. It can be deleted at any time.
 - **Migrations:** Alembic is authoritative. The API never creates tables. `/ready` returns 503 until the schema is at head. A test compares the models with `alembic upgrade head`.

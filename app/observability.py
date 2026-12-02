@@ -22,7 +22,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar('request_id', default='-')
 _VALID_REQUEST_ID = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
-access_logger = logging.getLogger('aegis.access')
+access_logger = logging.getLogger('panoptes.access')
 
 
 class RequestIdFilter(logging.Filter):
@@ -53,7 +53,7 @@ class JsonFormatter(logging.Formatter):
 class _StderrHandler(logging.StreamHandler):
     """Writes to whatever ``sys.stderr`` is *now* (test runners swap it)."""
 
-    _aegis = True  # marks handlers installed by configure_logging()
+    _panoptes = True  # marks handlers installed by configure_logging()
 
     @property
     def stream(self):
@@ -73,7 +73,7 @@ def configure_logging(level: str = 'INFO', fmt: str = 'text') -> None:
         handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)-7s %(name)s [%(request_id)s] %(message)s'))
     root = logging.getLogger()
     # Replace only our own handler, so repeated calls (and pytest's caplog) keep working.
-    root.handlers[:] = [h for h in root.handlers if not getattr(h, '_aegis', False)] + [handler]
+    root.handlers[:] = [h for h in root.handlers if not getattr(h, '_panoptes', False)] + [handler]
     root.setLevel(level.upper())
     # Uvicorn's own access log duplicates ours and logs query strings.
     logging.getLogger('uvicorn.access').disabled = True
@@ -120,7 +120,7 @@ class RequestContextMiddleware:
         except Exception:
             # Handle here (not in Starlette's outer ServerErrorMiddleware) so the
             # 500 body, header and log line still carry this request's id.
-            logging.getLogger('aegis.errors').exception('Unhandled error on %s %s', scope.get('method'), scope.get('path'))
+            logging.getLogger('panoptes.errors').exception('Unhandled error on %s %s', scope.get('method'), scope.get('path'))
             if response_started:
                 raise
             from app.errors import error_response

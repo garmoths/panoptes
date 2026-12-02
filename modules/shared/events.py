@@ -20,7 +20,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-logger = logging.getLogger("aegis.events")
+logger = logging.getLogger("panoptes.events")
 
 # { event_name: [handler_fn, ...] }
 _listeners: dict[str, list[Callable[[dict[str, Any]], None]]] = {}

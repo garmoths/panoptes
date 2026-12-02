@@ -11,7 +11,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-logger = logging.getLogger("aegis.event_listeners")
+logger = logging.getLogger("panoptes.event_listeners")
 
 
 # ─────────────────────────────────────────────

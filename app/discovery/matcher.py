@@ -25,8 +25,8 @@ SUSPICIOUS_TLDS = (
     'link', 'live', 'shop', 'online', 'site', 'club', 'work', 'fit', 'cyou',
 )
 
-# Aday sayılmak için gereken en düşük puan. AEGIS_CERTSTREAM_THRESHOLD ile ayarlanır.
-THRESHOLD = get_settings().aegis_certstream_threshold
+# Aday sayılmak için gereken en düşük puan. PANOPTES_CERTSTREAM_THRESHOLD ile ayarlanır.
+THRESHOLD = get_settings().certstream_threshold
 # Typosquat benzerlik eşiği (rapidfuzz ratio, 0-100). Uzunluk farkı en fazla 1
 # olan etiketlere uygulanır: karakter değiştirme/ekleme kaçamaklarını yakalar
 # ('paypa1'↔'paypal'), 'snapple'↔'apple' gibi yanlış pozitifleri yakalamaz.

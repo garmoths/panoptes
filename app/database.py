@@ -1,4 +1,4 @@
-"""Tek veritabanı: SQLite (varsayılan data/aegis.db).
+"""Tek veritabanı: SQLite (varsayılan data/panoptes.db).
 
 Tüm uygulama verisi ve tarayıcı önbelleği bu dosyada tutulur; şema app/models.py'de,
 sürüm geçmişi alembic/versions altındadır. Kısa ömürlü önbellek ve iş kilitleri ayrı

@@ -25,8 +25,8 @@ from app.models import CrawlSource
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_URL = get_settings().aegis_certstream_url
-RATE_PER_MIN = get_settings().aegis_certstream_rate
+DEFAULT_URL = get_settings().certstream_url
+RATE_PER_MIN = get_settings().certstream_rate
 MAX_DOMAINS_PER_CERT = 50
 RECV_TIMEOUT = 30
 MAX_BACKOFF = 60

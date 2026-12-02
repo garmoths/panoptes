@@ -1,7 +1,7 @@
 """Typed application settings — the single place that reads the environment.
 
 Values come from process environment variables first, then from ``.env`` in the
-project root (override the file with ``AEGIS_ENV_FILE``; set it to an empty string
+project root (override the file with ``PANOPTES_ENV_FILE``, legacy ``AEGIS_ENV_FILE``; set it to an empty string
 to disable it, as the test-suite does). Every variable is optional: a missing API
 key simply disables the integration that needs it.
 
@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -24,10 +24,21 @@ DATA_DIR = ROOT_DIR / 'data'
 CsvList = Annotated[list[str], NoDecode]
 
 def _env_file() -> str | None:
-    configured = os.environ.get('AEGIS_ENV_FILE')
+    configured = os.environ.get('PANOPTES_ENV_FILE', os.environ.get('AEGIS_ENV_FILE'))
     if configured is None:
         return str(ROOT_DIR / '.env')
     return configured or None
+
+def _default_db() -> Path:
+    """data/panoptes.db; keeps using a pre-rename data/aegis.db if that is the only one present."""
+    new, legacy = DATA_DIR / 'panoptes.db', DATA_DIR / 'aegis.db'
+    return legacy if legacy.exists() and not new.exists() else new
+
+
+def _env(name: str) -> AliasChoices:
+    """PANOPTES_<NAME>, with the pre-rename AEGIS_<NAME> still accepted."""
+    return AliasChoices(f'PANOPTES_{name}', f'AEGIS_{name}')
+
 
 class Settings(BaseSettings):
     # env_ignore_empty: ``FOO=`` behaves like unset, so an empty FOO_KEYS falls back to FOO_KEY.
@@ -40,7 +51,7 @@ class Settings(BaseSettings):
     log_format: str = Field('text', description='"text" for humans, "json" for log shippers')
 
     # ── Storage ───────────────────────────────────────────────────────────
-    database_url: str = f'sqlite:///{DATA_DIR / "aegis.db"}'
+    database_url: str = f'sqlite:///{_default_db()}'
     runtime_db_path: Path = DATA_DIR / 'runtime.db'
     pdf_output_dir: Path = DATA_DIR / 'reports'
     pdf_font_path: str = ''
@@ -59,12 +70,12 @@ class Settings(BaseSettings):
     smtp_password: str = ''
 
     # ── Scanner tuning ────────────────────────────────────────────────────
-    aegis_chromium_path: str = ''
+    chromium_path: str = Field('', validation_alias=_env('CHROMIUM_PATH'))
 
     # ── Discovery crawler (CertStream matcher) ────────────────────────────
-    aegis_certstream_url: str = 'wss://certstream.calidog.io'
-    aegis_certstream_rate: int = Field(20, ge=1)
-    aegis_certstream_threshold: int = 40
+    certstream_url: str = Field('wss://certstream.calidog.io', validation_alias=_env('CERTSTREAM_URL'))
+    certstream_rate: int = Field(20, ge=1, validation_alias=_env('CERTSTREAM_RATE'))
+    certstream_threshold: int = Field(40, validation_alias=_env('CERTSTREAM_THRESHOLD'))
 
     @field_validator('*', mode='before')
     @classmethod
@@ -78,7 +89,7 @@ class Settings(BaseSettings):
     @classmethod
     def _sqlite_only(cls, value: str) -> str:
         if not value.startswith('sqlite:///'):
-            raise ValueError('DATABASE_URL must be a SQLite file URL, e.g. sqlite:///./data/aegis.db')
+            raise ValueError('DATABASE_URL must be a SQLite file URL, e.g. sqlite:///./data/panoptes.db')
         return value
 
     @property

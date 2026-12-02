@@ -111,7 +111,7 @@ def login(body: LoginRequest, response: Response, request: Request, db: Session 
     token = secrets.token_urlsafe(48)
     db.add(UserSession(token_hash=hash_secret(token), api_key_id=api_key.id, expires_at=datetime.now(UTC) + timedelta(hours=24)))
     db.commit()
-    response.set_cookie('aegis_session', token, httponly=True, secure=request.url.scheme == 'https', samesite='strict', max_age=86400, path='/')
+    response.set_cookie('panoptes_session', token, httponly=True, secure=request.url.scheme == 'https', samesite='strict', max_age=86400, path='/')
     return LoginResponse(email=user.email, role=user.role.value, is_active=user.is_active)
 
 
@@ -141,13 +141,13 @@ def rotate_key(api_key: APIKey = Depends(resolve_api_key), db: Session = Depends
 
 @router.post("/logout", response_model=MessageResponse)
 def logout(request: Request, response: Response, api_key: APIKey = Depends(resolve_api_key), db: Session = Depends(get_db)):
-    token = request.cookies.get('aegis_session')
+    token = request.cookies.get('panoptes_session')
     if token:
         db.query(UserSession).filter_by(token_hash=hash_secret(token)).delete()
     else:
         api_key.is_active = False
     db.commit()
-    response.delete_cookie('aegis_session', path='/')
+    response.delete_cookie('panoptes_session', path='/')
     return MessageResponse(message='Oturum kapatıldı.')
 
 

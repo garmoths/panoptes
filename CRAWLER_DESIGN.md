@@ -12,7 +12,7 @@ Keşif API anahtarı, ücretli servis veya LLM gerektirmez. Canlı sayfaları ve
 
 1. Tam URL ekleyin veya HTML kaynak kodunu içe aktarın. Yol ve sorgu URL kimliğinde korunur; sorgu değerleri ekranda gizlenir.
 2. `POST /api/v2/crawler/sources` ile herkese açık satır başına URL listesi veya `name_value` alanı içeren CT JSON listesi eklenebilir. Açık keşifte saatlik, tur başına en fazla 5 kaynak ve kaynak başına 100 aday alınır. Hazır kaynak ekli değildir.
-   - **CertStream (canlı CT akışı):** `certstream` türünde tek bir kaynak eklenebilir. Sabit, ücretsiz genel uç nokta (`wss://certstream.calidog.io`, `AEGIS_CERTSTREAM_URL` ile değiştirilebilir) dinlenir; API anahtarı gerektirmez. Yeni yayımlanan TLS sertifikalarının alan adları süzgeçten geçirilir (marka adı, typosquat benzerliği, anahtar sözcük, riskli uzantı, punycode) ve yalnızca eşleşenler aday olur. Dinleyici hiçbir sayfayı ziyaret etmez; ziyaret/skor/onay mevcut işçi akışındadır. Firehose üç katmanda frenlenir: süzgeç eşiği (`AEGIS_CERTSTREAM_THRESHOLD`, varsayılan 40), dakika başına alım tavanı (`AEGIS_CERTSTREAM_RATE`, varsayılan 20) ve mevcut günlük/kuyruk sınırları. Eşleşme phishing kanıtı değildir.
+   - **CertStream (canlı CT akışı):** `certstream` türünde tek bir kaynak eklenebilir. Sabit, ücretsiz genel uç nokta (`wss://certstream.calidog.io`, `PANOPTES_CERTSTREAM_URL` ile değiştirilebilir) dinlenir; API anahtarı gerektirmez. Yeni yayımlanan TLS sertifikalarının alan adları süzgeçten geçirilir (marka adı, typosquat benzerliği, anahtar sözcük, riskli uzantı, punycode) ve yalnızca eşleşenler aday olur. Dinleyici hiçbir sayfayı ziyaret etmez; ziyaret/skor/onay mevcut işçi akışındadır. Firehose üç katmanda frenlenir: süzgeç eşiği (`PANOPTES_CERTSTREAM_THRESHOLD`, varsayılan 40), dakika başına alım tavanı (`PANOPTES_CERTSTREAM_RATE`, varsayılan 20) ve mevcut günlük/kuyruk sınırları. Eşleşme phishing kanıtı değildir.
 3. İşçi sayfa, yönlendirme ve robots.txt denetimi yapar; form alanlarını, marka/alan uyumunu, script hash'lerini, tracker ve favicon izlerini çıkarır. Aynı host üzerinde iki seviyeye kadar bağlantı takip eder; bir başlangıç için toplam beş sayfa sınırı vardır.
 4. İsteğe bağlı Chromium, ön puanı en az 35 olan sayfalarda DOM ve ekran görüntüsü toplar. Form göndermez; POST, indirme ve WebSocket trafiği engellenir. Tarayıcı başarısızsa statik gözlem korunur.
 5. Açıklanabilir risk puanı ve analiz kapsamı inceleme kuyruğuna gelir. Puan kalibre edilmiş phishing yüzdesi değildir; mevcut sinyal grupları toplamda 80 puana kadar çıkar. Düşük puan güvenli olduğunun garantisi değildir.
@@ -29,10 +29,10 @@ HTML en fazla 1 MB, robots 128 KB, favicon 128 KB; yönlendirme zinciri sınırl
 
 ## Veriler ve yapılandırma
 
-- SQLite varsayılanı: `data/aegis.db`; yerel başlatıcı için `AEGIS_DATABASE_URL` ile değiştirilebilir.
+- SQLite varsayılanı: `data/panoptes.db`; yerel başlatıcı için `PANOPTES_DATABASE_URL` ile değiştirilebilir.
 - HTML ve ekran görüntüleri: `data/crawler`; `CRAWLER_DATA_DIR` ile değiştirilebilir. Ham HTML API tarafından sunulmaz.
 - `crawl_candidates`, `crawl_observations`, `crawl_reviews`, `crawl_sources`, `crawl_settings`: aday, gözlem, karar, kaynak ve ayarlar.
-- `AEGIS_CHROMIUM_PATH`: kurulu Chromium çalıştırılabilir dosyasının yolu. Ayarlanmazsa Playwright'ın kurulu Chromium'u kullanılır. Tarayıcı aşaması varsayılan kapalıdır.
+- `PANOPTES_CHROMIUM_PATH`: kurulu Chromium çalıştırılabilir dosyasının yolu. Ayarlanmazsa Playwright'ın kurulu Chromium'u kullanılır. Tarayıcı aşaması varsayılan kapalıdır.
 - Adayların kendi bulguları tehdit beslemesine otomatik geri verilmez. Eski genel feed dönüştürücüsü de yeni girdileri aday olarak işler; geçmişte yanlış sınıflanmış kayıtlar otomatik silinmez.
 
 HTML ve görüntüler diskte tutulur; otomatik saklama süresi/temizleme henüz yoktur. Disk kullanımını izleyin ve veri dizinini erişimi sınırlı tutun. Ham URL ve kaynak HTML hassas içerik barındırabilir; sorgu maskelemesi bir veri anonimleştirme garantisi değildir.

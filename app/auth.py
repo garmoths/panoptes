@@ -2,7 +2,7 @@
 
 A request is authenticated by either
   * an ``X-API-Key`` header (programmatic clients), or
-  * the ``aegis_session`` HttpOnly cookie issued by ``POST /api/v2/auth/login``.
+  * the ``panoptes_session`` HttpOnly cookie issued by ``POST /api/v2/auth/login``.
 
 Both resolve to an active :class:`~app.models.APIKey` whose ``role`` drives
 authorization (``free`` < ``premium`` < ``corporate`` < ``admin``). Raw keys and
@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import APIKey, User, UserRole, UserSession
 
-SESSION_COOKIE = 'aegis_session'
+SESSION_COOKIE = 'panoptes_session'
 
 
 def hash_secret(raw: str) -> str:
@@ -61,11 +61,11 @@ _resolve = find_api_key  # kept for existing imports
 
 def resolve_api_key(
     x_api_key: str | None = Header(default=None, alias='X-API-Key'),
-    aegis_session: str | None = Cookie(default=None),
+    panoptes_session: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> APIKey:
     """Dependency: the authenticated principal, or 401."""
-    key = find_api_key(db, x_api_key, aegis_session)
+    key = find_api_key(db, x_api_key, panoptes_session)
     if key is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail='Geçerli bir oturum veya API anahtarı gerekli.')
@@ -76,11 +76,11 @@ def resolve_api_key(
 
 def resolve_optional_api_key(
     x_api_key: str | None = Header(default=None, alias='X-API-Key'),
-    aegis_session: str | None = Cookie(default=None),
+    panoptes_session: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> APIKey | None:
     """Dependency: the principal if one was supplied, otherwise ``None`` (anonymous)."""
-    return find_api_key(db, x_api_key, aegis_session)
+    return find_api_key(db, x_api_key, panoptes_session)
 
 
 def require_role(*roles: UserRole):

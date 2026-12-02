@@ -5,7 +5,7 @@ from pathlib import Path
 
 def runner(tmp_path, monkeypatch):
     source = Path(__file__).resolve().parents[1] / 'scripts/run_local.py'
-    spec = importlib.util.spec_from_file_location('aegis_local_runner', source)
+    spec = importlib.util.spec_from_file_location('panoptes_local_runner', source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, 'ROOT', tmp_path)
@@ -26,12 +26,12 @@ def test_legacy_container_broker_cannot_break_native_start(tmp_path, monkeypatch
 
 def test_native_runner_preserves_explicit_database_and_browser(tmp_path, monkeypatch):
     module = runner(tmp_path, monkeypatch)
-    monkeypatch.setenv('AEGIS_DATABASE_URL', 'sqlite:////private/tmp/owned.db')
-    monkeypatch.setenv('AEGIS_CHROMIUM_PATH', '/custom/chromium')
+    monkeypatch.setenv('PANOPTES_DATABASE_URL', 'sqlite:////private/tmp/owned.db')
+    monkeypatch.setenv('PANOPTES_CHROMIUM_PATH', '/custom/chromium')
     (module.STATE / 'chromium.path').write_text('/detected/chromium')
     env = module.environment()
     assert env['DATABASE_URL'] == 'sqlite:////private/tmp/owned.db'
-    assert env['AEGIS_CHROMIUM_PATH'] == '/custom/chromium'
+    assert env['PANOPTES_CHROMIUM_PATH'] == '/custom/chromium'
 
 
 def test_stale_pid_file_does_not_authorize_killing_an_unrelated_process(tmp_path, monkeypatch, capsys):

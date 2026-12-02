@@ -21,7 +21,7 @@ WINDOW_SECONDS = 60
 
 def consume(request):
     raw_key = request.headers.get('x-api-key')
-    session = request.cookies.get('aegis_session')
+    session = request.cookies.get('panoptes_session')
     client = request.client.host if request.client else 'unknown'
     identity, tier = 'ip:' + client, 'free'
     if raw_key or session:
@@ -47,7 +47,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if not request.url.path.startswith('/api/'):
             return await call_next(request)
-        if request.cookies.get('aegis_session') and not request.headers.get('x-api-key') and request.method in ('POST', 'PATCH', 'DELETE'):
+        if request.cookies.get('panoptes_session') and not request.headers.get('x-api-key') and request.method in ('POST', 'PATCH', 'DELETE'):
             origin = request.headers.get('origin')
             allowed = set(get_settings().cors_allow_origins)
             if origin and urlsplit(origin).netloc != request.headers.get('host') and origin not in allowed:

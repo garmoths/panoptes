@@ -47,7 +47,7 @@ def setup():
     major, minor, *_ = map(int, version.split('.'))
     if not ((major == 20 and minor >= 19) or (major == 22 and minor >= 12) or major >= 24):
         raise RuntimeError('Node.js 22.12+ LTS gerekli; bulunan sürüm: ' + version)
-    stamp = ROOT / '.venv/.aegis-requirements'
+    stamp = ROOT / '.venv/.panoptes-requirements'
     expected = fingerprint([ROOT / 'requirements.txt'])
     if not stamp.exists() or stamp.read_text() != expected:
         say('Python bağımlılıkları kontrol ediliyor…')
@@ -68,7 +68,7 @@ def setup():
     if not shutil.which('redis-server'):
         raise RuntimeError('redis-server PATH üzerinde bulunamadı.')
     from dotenv import dotenv_values
-    preferred_browser = os.getenv('AEGIS_CHROMIUM_PATH') or dotenv_values(ROOT / '.env').get('AEGIS_CHROMIUM_PATH')
+    preferred_browser = chromium_path_from(os.environ) or chromium_path_from(dotenv_values(ROOT / '.env'))
     candidates = [preferred_browser or '']
     if sys.platform == 'darwin' and not preferred_browser:
         candidates += [str(Path('/Applications') / app / 'Contents/MacOS' / binary) for app, binary in
@@ -99,7 +99,7 @@ def setup():
         (STATE / 'chromium.path').write_text('')
     front = ROOT / 'frontend-react'
     lock_hash = fingerprint([front / 'package.json', front / 'package-lock.json'])
-    node_stamp = front / 'node_modules/.aegis-dependencies'
+    node_stamp = front / 'node_modules/.panoptes-dependencies'
     if not node_stamp.exists() or node_stamp.read_text() != lock_hash:
         say('Frontend bağımlılıkları kontrol ediliyor…')
         execute(['npm', 'ci', '--no-fund', '--no-audit'], cwd=front)
@@ -107,7 +107,7 @@ def setup():
     paths = [front / name for name in ('package.json', 'package-lock.json', 'vite.config.js', 'index.html')]
     paths += [p for directory in ('src', 'public') for p in (front / directory).rglob('*') if p.is_file()]
     build_hash = fingerprint(paths)
-    build_stamp = front / 'dist/.aegis-build'
+    build_stamp = front / 'dist/.panoptes-build'
     if not build_stamp.exists() or build_stamp.read_text() != build_hash:
         say('Frontend derleniyor…')
         execute(['npm', 'run', 'build'], cwd=front)
@@ -118,19 +118,31 @@ def setup():
         say('.env oluşturuldu; harici API anahtarlarını ihtiyacınıza göre ekleyebilirsiniz.')
 
 
+def chromium_path_from(env) -> str:
+    """PANOPTES_CHROMIUM_PATH, or the pre-rename AEGIS_CHROMIUM_PATH."""
+    return env.get('PANOPTES_CHROMIUM_PATH') or env.get('AEGIS_CHROMIUM_PATH') or ''
+
+
+def default_database():
+    """data/panoptes.db; keeps a pre-rename data/aegis.db if that is the only one present."""
+    new, legacy = ROOT / 'data/panoptes.db', ROOT / 'data/aegis.db'
+    return legacy if legacy.exists() and not new.exists() else new
+
+
 def environment():
     from dotenv import dotenv_values
     env = {**{k: v for k, v in dotenv_values(ROOT / '.env').items() if v is not None}, **os.environ}
     browser_path = STATE / 'chromium.path'
-    if not env.get('AEGIS_CHROMIUM_PATH') and browser_path.exists() and browser_path.read_text().strip():
-        env['AEGIS_CHROMIUM_PATH'] = browser_path.read_text().strip()
+    if not chromium_path_from(env) and browser_path.exists() and browser_path.read_text().strip():
+        env['PANOPTES_CHROMIUM_PATH'] = browser_path.read_text().strip()
     for key, value in list(env.items()):
         if value in ('CHANGE_ME', 'YOUR_GEMINI_API_KEY_HERE'):
             env[key] = ''
     # The launcher owns this Redis instance. Ignore legacy container hostnames in .env.
     env['CELERY_BROKER_URL'] = 'redis+socket://' + str(RUN / 'redis.sock') + '?virtual_host=0'
     env['CELERY_RESULT_BACKEND'] = 'redis+socket://' + str(RUN / 'redis.sock') + '?virtual_host=1'
-    env['DATABASE_URL'] = env.get('AEGIS_DATABASE_URL') or env.get('DATABASE_URL') or 'sqlite:///' + str(ROOT / 'data/aegis.db')
+    env['DATABASE_URL'] = (env.get('PANOPTES_DATABASE_URL') or env.get('AEGIS_DATABASE_URL') or env.get('DATABASE_URL')
+                           or 'sqlite:///' + str(default_database()))
     env.update(PYTHONUNBUFFERED='1', PYTHONDONTWRITEBYTECODE='1', PYTHONPATH=str(ROOT),
                RUNTIME_DB_PATH=str(ROOT / 'data/runtime.db'), PDF_OUTPUT_DIR=str(ROOT / 'data/reports'), CELERY_TIMEZONE='Europe/Istanbul')
     return env
@@ -275,7 +287,7 @@ def main():
             celery = [PYTHON, '-m', 'celery', '-A', 'app.celery_app:celery_app']
             names = []
             for queue, concurrency in [('default', 2), ('phishing', 1)]:
-                name = 'aegis-' + queue + '@' + socket.gethostname()
+                name = 'panoptes-' + queue + '@' + socket.gethostname()
                 names.append(name)
                 worker_env = {**env, 'CELERY_WORKER_TYPE': queue}
                 if sys.platform == 'darwin':
@@ -283,7 +295,7 @@ def main():
                     # initializer to populate the fast task tracer in each child.
                     worker_env['FORKED_BY_MULTIPROCESSING'] = '1'
                 spawn(queue, [*celery, 'worker', '-Q', queue, '-P', 'prefork', '-c', str(concurrency),
-                              '-n', 'aegis-' + queue + '@%h', '--loglevel=info', '--without-gossip', '--without-mingle'],
+                              '-n', 'panoptes-' + queue + '@%h', '--loglevel=info', '--without-gossip', '--without-mingle'],
                       worker_env)
             # Update this supervisor's config only; services already received their environment.
             os.environ.update(env)
