@@ -27,7 +27,7 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## Tokens
 
-- Background `#000`, surface `#0b0b0d`, line `#1f1f23`. Text `#ededef`, muted `#8f8f96`, faint `#55555c`.
+- Background `#000`, surface `#0b0b0d`, line `#1f1f23`. Text `#ededef`, soft `#c2c2c8` (lede, verdict body), muted `#a1a1a8`, faint `#74747c` (placeholders, disabled). Keep body copy at soft or brighter: dark greys on black read as broken.
 - Verdict colours, used only for the verdict card, the coin tint and the corner marks on a result: safe `#4ade80`, suspicious `#facc15`, danger `#f87171`, unknown `#a1a1aa`. Keep the values in `styles.css` and `TINT` in `engine.ts` in sync.
 - Radius: controls 9px, cards 14px, pills 999px. 1px hairlines, no glow shadows.
 

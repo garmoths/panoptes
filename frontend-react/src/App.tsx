@@ -1,32 +1,41 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
-import { analyze, detectKind, fetchStats, type InputKind, type Verdict } from './lib/analyze'
+import { analyze, detectKind, type InputKind, type Verdict } from './lib/analyze'
 import Wordmark from './Wordmark'
 
 // three.js is the heaviest dependency; load it after the first paint.
 const CoinStage = lazy(() => import('./coin/CoinStage'))
 
-const KIND_LABEL: Record<InputKind, string> = { url: 'URL', sms: 'SMS', email: 'E-POSTA' }
+const KIND_LABEL: Record<InputKind, string> = { url: 'LİNK', sms: 'SMS', email: 'E-POSTA' }
 
 const EXAMPLES: { label: string; text: string }[] = [
-  { label: 'link', text: 'paypa1-hesap-dogrulama.top/login' },
+  { label: 'Link', text: 'paypa1-hesap-dogrulama.top/login' },
   { label: 'SMS', text: 'PTT: Kargonuz adres eksikligi nedeniyle teslim edilemedi. 24 saat icinde guncelleyin: http://ptt-kargo-tr.xyz/a' },
-  { label: 'e-posta', text: 'Kimden: Guvenlik Ekibi <noreply@hesap-dogrulama.top>\nKonu: Hesabiniz askiya alindi\n\nSayin musterimiz, hesabinizda supheli giris tespit edildi. Hesabiniz 24 saat icinde kapatilacak. Hemen dogrulayin: http://hesap-dogrulama.top/login' },
+  { label: 'E-posta', text: 'Kimden: Guvenlik Ekibi <noreply@hesap-dogrulama.top>\nKonu: Hesabiniz askiya alindi\n\nSayin musterimiz, hesabinizda supheli giris tespit edildi. Hesabiniz 24 saat icinde kapatilacak. Hemen dogrulayin: http://hesap-dogrulama.top/login' },
 ]
 
 const REPO = 'https://github.com/garmoths/panoptes'
+/** Reasons shown before "+N more": enough to explain, short enough to fit one screen. */
+const TOP_REASONS = 3
 
 export default function App() {
   const [text, setText] = useState('')
   const [phase, setPhase] = useState<Phase>('idle')
   const [result, setResult] = useState<Verdict | null>(null)
   const [error, setError] = useState('')
-  const [known, setKnown] = useState<number | null>(null)
+  const [allReasons, setAllReasons] = useState(false)
   const abort = useRef<AbortController | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const card = useRef<HTMLElement>(null)
 
-  useEffect(() => { fetchStats().then(s => s && setKnown(s.known)) }, [])
   useEffect(() => () => abort.current?.abort(), [])
+
+  // If the verdict still lands below the fold (short screens), bring it into view.
+  useEffect(() => {
+    if (!result) return
+    const t = setTimeout(() => card.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 380)
+    return () => clearTimeout(t)
+  }, [result])
 
   // Grow the box with its content.
   useEffect(() => {
@@ -47,7 +56,7 @@ export default function App() {
     abort.current?.abort()
     const ctrl = new AbortController()
     abort.current = ctrl
-    setResult(null); setError(''); setPhase('scanning')
+    setResult(null); setError(''); setAllReasons(false); setPhase('scanning')
     const started = performance.now()
     try {
       const v = await analyze(text, ctrl.signal)
@@ -81,9 +90,9 @@ export default function App() {
       </header>
 
       <main className="hero">
-        <section className="copy">
+        <section className="copy" data-phase={phase}>
           <h1>Oltaya düşmeden<br />önce gör.</h1>
-          <p className="lede">Şüpheli linki, SMS'i ya da e-postayı yapıştır. Panoptes onu onlarca gözle inceler ve tek bir hüküm verir.</p>
+          <p className="lede">Şüpheli bir link, SMS ya da e-posta mı geldi? Yapıştır, Panoptes saniyeler içinde tek bir hüküm versin.</p>
 
           <form className="box" data-busy={phase === 'scanning'} onSubmit={submit}>
             <label htmlFor="q" className="sr-only">İncelenecek içerik</label>
@@ -94,7 +103,7 @@ export default function App() {
               onKeyDown={onKey}
             />
             <div className="box-bar">
-              <span className="kind">{kind ? KIND_LABEL[kind] : 'OTOMATİK'}</span>
+              <span className="kind">{kind ? KIND_LABEL[kind] : ''}</span>
               <button type="submit" disabled={!text.trim() || phase === 'scanning'}>
                 {phase === 'scanning' ? 'Taranıyor…' : 'Kontrol et'}
               </button>
@@ -103,7 +112,7 @@ export default function App() {
 
           {!result && !error && (
             <p className="examples">
-              Örnek dene:
+              Örnekle dene
               {EXAMPLES.map(ex => <button key={ex.label} type="button" onClick={() => { reset(); setText(ex.text); input.current?.focus() }}>{ex.label}</button>)}
             </p>
           )}
@@ -112,16 +121,23 @@ export default function App() {
 
           <div aria-live="polite">
             {result && (
-              <article className="verdict" data-level={result.level}>
+              <article className="verdict" data-level={result.level} ref={card}>
                 <div className="verdict-head">
                   <h2>{result.headline}</h2>
                   {result.risk != null && <span className="score"><b>{result.risk}</b>/100</span>}
                 </div>
                 {result.risk != null && <div className="meter"><span style={{ width: `${Math.max(result.risk, 2)}%` }} /></div>}
                 {result.listedIn.length > 0
-                  ? <p className="confirm" data-hit="true"><b>{result.listedIn.length} bağımsız listede doğrulandı:</b> {result.listedIn.join(', ')}</p>
-                  : result.kind === 'url' || result.target ? <p className="confirm">Herkese açık oltalama listelerinde kayıt yok; karar yalnızca Panoptes'in kendi analizine dayanıyor.</p> : null}
-                {result.reasons.length > 0 && <ul>{result.reasons.map(r => <li key={r}>{r}</li>)}</ul>}
+                  ? <p className="confirm" data-hit="true"><b>{result.listedIn.length} oltalama listesinde kayıtlı:</b> {result.listedIn.join(', ')}</p>
+                  : result.kind === 'url' || result.target ? <p className="confirm">Bilinen oltalama listelerinde kaydı yok. Hüküm Panoptes'in kendi incelemesine dayanıyor.</p> : null}
+                {result.reasons.length > 0 && (
+                  <ul>
+                    {(allReasons ? result.reasons : result.reasons.slice(0, TOP_REASONS)).map(r => <li key={r}>{r}</li>)}
+                    {!allReasons && result.reasons.length > TOP_REASONS && (
+                      <li className="more"><button type="button" onClick={() => setAllReasons(true)}>+{result.reasons.length - TOP_REASONS} gerekçe daha</button></li>
+                    )}
+                  </ul>
+                )}
                 {result.reasons.length === 0 && result.reassurances.length > 0 && <ul className="good">{result.reassurances.map(r => <li key={r}>{r}</li>)}</ul>}
                 {result.level === 'unknown' && <p className="summary">Sayfaya ulaşılamadı ve adreste belirgin bir işaret yok.</p>}
                 <p className="advice">
@@ -133,9 +149,6 @@ export default function App() {
             )}
           </div>
 
-          {known != null && known > 0 && (
-            <p className="stat"><b>{known.toLocaleString('tr-TR')}</b> bilinen oltalama kaydıyla çapraz kontrol · API anahtarı yok</p>
-          )}
         </section>
 
         <Suspense fallback={<div className="stage" />}>

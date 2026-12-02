@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "frontend-react", "run", "dev"],
       "port": 5173
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "./run.sh",
+      "runtimeArgs": ["start", "--no-install"],
+      "port": 8000
     }
   ]
 }
