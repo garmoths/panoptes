@@ -80,3 +80,73 @@ def test_daily_task_respects_the_switch(monkeypatch):
     monkeypatch.setenv('DATASET_ENABLED', 'false')
     monkeypatch.setattr(collect, 'run', lambda *a, **k: (_ for _ in ()).throw(AssertionError('should not run')))
     assert tasks.collect_daily() is None
+
+
+def test_daily_task_collects_then_evaluates(monkeypatch):
+    calls = []
+    monkeypatch.setattr(collect, 'run', lambda *a, **k: calls.append('collect') or {'captured': 1})
+    monkeypatch.setattr(tasks.evaluate, 'run', lambda **k: calls.append('evaluate') or {})
+    assert tasks.collect_daily() == {'captured': 1}
+    assert calls == ['collect', 'evaluate']
+
+
+# ── Evaluation and training ─────────────────────────────────────────────
+
+import json  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+from modules.dataset import evaluate, train  # noqa: E402
+from modules.engine import score as engine  # noqa: E402
+from modules.engine.signals import Signal  # noqa: E402
+
+
+def _sample(html, label=1, url='https://x.example/'):
+    return Sample(url, label, 'openphish', '2026-12-02T00:00:00+00:00', 200, url, html)
+
+
+def test_takedown_pages_are_recognised():
+    assert evaluate.is_takedown(_sample('<h1>Сайт временно недоступен</h1>' + 'x' * 300))
+    assert evaluate.is_takedown(_sample('<title>Site Not Found</title>' + 'x' * 300))
+    # A live kit that merely mentions "page not found" in a script still has its form.
+    assert not evaluate.is_takedown(_sample('<form><input name="password"></form> page not found' + 'x' * 300))
+
+
+def test_rates_count_thresholds():
+    rows = [evaluate.Scored(_sample('', 1), [], 70), evaluate.Scored(_sample('', 1), [], 35),
+            evaluate.Scored(_sample('', 1), [], 10), evaluate.Scored(_sample('', 0), [], 40)]
+    r = evaluate.rates(rows)
+    assert (r['phishing'], r['legit']) == (3, 1)
+    assert r['detection_30'] == round(2 / 3, 4) and r['detection_60'] == round(1 / 3, 4)
+    assert r['false_positive_30'] == 1.0 and r['false_positive_60'] == 0.0
+
+
+def test_engine_applies_learned_weights(tmp_path, monkeypatch):
+    path = tmp_path / 'weights.json'
+    monkeypatch.setattr(engine, 'WEIGHTS_FILE', path)
+    sig = [Signal('old_domain', -4, 'eski'), Signal('ip_host', 30, 'ip')]
+    assert [s.weight for s in engine.apply_learned(sig)] == [-4, 30]
+    path.write_text(json.dumps({'weights': {'old_domain': 6.5}}))
+    assert [s.weight for s in engine.apply_learned(sig)] == [6.5, 30]
+    path.write_text('not json')
+    assert [s.weight for s in engine.apply_learned(sig)] == [-4, 30]
+
+
+def test_fit_moves_weights_towards_the_labels():
+    # Signal 0 appears on phishing only, signal 1 mostly on legitimate pages but starts positive.
+    x = np.array([[1, 0]] * 20 + [[0, 1]] * 20 + [[1, 1]] * 2, dtype=float)
+    y = np.array([1] * 20 + [0] * 20 + [1] * 2, dtype=float)
+    w = train.fit(x, y, np.array([10.0, 10.0]), np.array([1.0, 1.0]))
+    assert w[0] > 10 and w[1] < 10
+    frozen = train.fit(x, y, np.array([10.0, 10.0]), np.array([1.0, 0.0]))
+    assert frozen[1] == 10.0
+
+
+def test_apply_writes_reviewable_weights(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, 'WEIGHTS_FILE', tmp_path / 'data' / 'weights.json')
+    r = evaluate.rates([])
+    p = train.Proposal({'old_domain': 5.0}, {'old_domain': -4.0}, {'old_domain': (3, 9)}, {'held_out': r}, {'held_out': r}, 12)
+    train.apply(p)
+    data = json.loads((tmp_path / 'data' / 'weights.json').read_text())
+    assert data['weights'] == {'old_domain': 5.0} and data['samples'] == 12
+    assert 'old_domain' in train.describe(p)

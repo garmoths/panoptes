@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS samples (
     created     TEXT                       -- domain registration date from RDAP, if known
 );
 CREATE INDEX IF NOT EXISTS samples_label ON samples(label, captured_at);
+CREATE TABLE IF NOT EXISTS runs (at TEXT PRIMARY KEY, result TEXT NOT NULL);  -- evaluation history (JSON)
 '''
 
 
@@ -101,6 +102,16 @@ class Store:
             s = Sample(url, label, source, captured_at, status, final_url, html, bool(shot), created)
             if s.alive or not alive_only:
                 yield s
+
+    def record_run(self, at: str, result_json: str) -> None:
+        with self._db() as db:
+            db.execute('INSERT OR REPLACE INTO runs VALUES (?, ?)', (at, result_json))
+
+    def history(self, limit: int = 30) -> list[dict]:
+        import json
+        with self._db() as db:
+            rows = db.execute('SELECT result FROM runs ORDER BY at DESC LIMIT ?', (limit,)).fetchall()
+        return [json.loads(r[0]) for r in rows]
 
     def stats(self) -> dict[str, int]:
         with self._db() as db:

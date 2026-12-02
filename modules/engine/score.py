@@ -3,12 +3,17 @@
 Weights are additive evidence; the sum is squashed into 0-100 so that one strong
 signal reads as "suspicious" and two independent strong signals read as
 "dangerous". Feed listings are reported separately as confirmation.
+
+Weights learned from the collected dataset (``python -m app.cli dataset-train --apply``)
+are read from ``data/weights.json`` and override the hand-set defaults per signal code.
 """
+import json
 import logging
 import math
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 
 from app.outbound import UnsafeTarget, safe_get
 
@@ -28,6 +33,32 @@ BROWSER_HEADERS = {
     'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
     'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8',
 }
+
+#: Learned per-signal weights (code -> weight); written by modules/dataset/train.py.
+WEIGHTS_FILE = Path(__file__).parent / 'data' / 'weights.json'
+_learned: tuple[float, dict[str, float]] = (-1.0, {})
+
+
+def learned_weights() -> dict[str, float]:
+    global _learned
+    try:
+        mtime = WEIGHTS_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if mtime != _learned[0]:
+        try:
+            data = json.loads(WEIGHTS_FILE.read_text())
+            _learned = (mtime, {str(k): float(v) for k, v in data.get('weights', {}).items()})
+        except (OSError, ValueError, AttributeError):
+            logger.warning('Ignoring unreadable %s', WEIGHTS_FILE, exc_info=True)
+            _learned = (mtime, {})
+    return _learned[1]
+
+
+def apply_learned(signals: list[Signal]) -> list[Signal]:
+    w = learned_weights()
+    return [replace(s, weight=w[s.code]) if s.code in w else s for s in signals]
+
 
 Fetcher = Callable[[str], Page | None]
 Rdap = Callable[[str], datetime | None]
@@ -79,7 +110,8 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
     return sorted(seen.values(), key=lambda s: -s.weight)
 
 
-def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created) -> tuple[Target, list[Signal], Page | None, list[str]]:
+def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
+                learned: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     t = parse(url)
     signals = url_signals(t)
     page = None
@@ -99,7 +131,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         if created is not None:
             checked.append('age')
         signals += domain_signals(t, created)
-    return t, _dedupe(signals), page, checked
+    return t, _dedupe(apply_learned(signals) if learned else signals), page, checked
 
 
 def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created, use_lists: bool = True) -> Result:
@@ -114,7 +146,7 @@ def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
 
 def analyze_text(text: str, kind: str, **kw) -> Result:
     urls = extract_urls(text)
-    own = text_signals(text, urls)
+    own = apply_learned(text_signals(text, urls))
     best: Result | None = None
     for u in urls[:3]:
         r = analyze_url(u, **kw)

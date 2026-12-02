@@ -1,0 +1,97 @@
+"""Score the collected dataset offline and keep a history of the results.
+
+Every sample is re-scored from its stored page (no network: the stored final URL,
+HTML and RDAP date stand in for live lookups), with the public feeds switched off,
+so the numbers measure the engine alone. Rows are split by URL hash into a tuning
+half (what training may look at) and a held-out half (what we report).
+"""
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from modules.engine import score as engine
+from modules.engine.page_signals import Page
+from modules.engine.signals import Signal
+
+from .store import Sample, Store
+
+#: Hosting "site suspended / not found" pages: a feed still lists the URL, but the kit is gone.
+TAKEDOWN = re.compile(
+    r'site (is )?(temporarily )?unavailable|account (has been )?suspended|this (site|page|account) (has been|was) (suspended|disabled|removed)'
+    r'|site not found|deployment not found|no such app|page not found|404 not found|domain (is )?(for sale|parked)'
+    r'|this site can.?t be reached|web page blocked|phishing (site|page) (detected|removed)|violat\w+ (our|the) terms'
+    r'|временно недоступен|закончилась подписка|bu site askıya alındı|sayfa bulunamadı', re.I)
+
+
+def held_out(url: str) -> bool:
+    return int(hashlib.sha256(url.encode()).hexdigest(), 16) % 2 == 1
+
+
+def is_takedown(sample: Sample) -> bool:
+    head = sample.html[:20000]
+    return bool(TAKEDOWN.search(head)) and '<input' not in head.lower()
+
+
+@dataclass
+class Scored:
+    sample: Sample
+    signals: list[Signal]
+    risk: int = 0
+    held_out: bool = False
+    meta: dict = field(default_factory=dict)
+
+
+def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
+    page = Page(sample.final_url or sample.url, sample.status or 0, sample.html)
+    created = datetime.fromisoformat(sample.created) if sample.created else None
+    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned)
+    return signals
+
+
+def usable(store: Store) -> list[Sample]:
+    """Reachable samples, minus phishing URLs whose page is now a hosting takedown notice."""
+    return [s for s in store.load() if not (s.label == 1 and is_takedown(s))]
+
+
+def score_all(samples: list[Sample], *, learned: bool = True) -> list[Scored]:
+    out = []
+    for s in samples:
+        sig = signals_for(s, learned=learned)
+        out.append(Scored(s, sig, engine.squash(sum(x.weight for x in sig)), held_out(s.url)))
+    return out
+
+
+def rates(rows: list[Scored]) -> dict[str, float | int]:
+    p = [r.risk for r in rows if r.sample.label == 1]
+    n = [r.risk for r in rows if r.sample.label == 0]
+    def frac(xs: list[int], thr: int) -> float:
+        return round(sum(x >= thr for x in xs) / len(xs), 4) if xs else 0.0
+    return {'phishing': len(p), 'legit': len(n),
+            'detection_30': frac(p, 30), 'false_positive_30': frac(n, 30),
+            'detection_60': frac(p, 60), 'false_positive_60': frac(n, 60)}
+
+
+def report(rows: list[Scored]) -> dict:
+    return {'tune': rates([r for r in rows if not r.held_out]), 'held_out': rates([r for r in rows if r.held_out]),
+            'all': rates(rows)}
+
+
+def misses(rows: list[Scored], limit: int = 20) -> dict[str, list[dict]]:
+    def row(r: Scored) -> dict:
+        return {'risk': r.risk, 'url': r.sample.url, 'signals': [s.code for s in r.signals]}
+    missed = sorted((r for r in rows if r.sample.label == 1 and r.risk < 30), key=lambda r: r.risk)
+    false_alarms = sorted((r for r in rows if r.sample.label == 0 and r.risk >= 30), key=lambda r: -r.risk)
+    return {'missed_phishing': [row(r) for r in missed[:limit]], 'false_alarms': [row(r) for r in false_alarms[:limit]]}
+
+
+def run(store: Store | None = None, *, record: bool = True) -> dict:
+    store = store or Store()
+    samples = usable(store)
+    rows = score_all(samples)
+    result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),
+              'takedowns_skipped': sum(1 for s in store.load() if s.label == 1 and is_takedown(s)), **report(rows)}
+    if record:
+        store.record_run(result['at'], json.dumps(result))
+    return {**result, **misses(rows)}
