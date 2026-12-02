@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
 import { analyze, detectKind, type InputKind, type Verdict } from './lib/analyze'
+import Sections from './Sections'
 import Wordmark from './Wordmark'
 
 // three.js is the heaviest dependency; load it after the first paint.
@@ -107,7 +108,7 @@ export default function App() {
     <div className="page">
       <header className="nav">
         <a className="brand" href="/" aria-label="Panoptes ana sayfa">
-          <Wordmark className="wordmark" height={52} />
+          <Wordmark className="wordmark" />
         </a>
         <nav className="nav-links">
           <a href="/docs">API</a>
@@ -193,6 +194,8 @@ export default function App() {
           <CoinStage phase={phase} verdict={result} />
         </Suspense>
       </main>
+
+      <Sections />
 
       <footer className="foot">
         <span>Sonuçlar bir güvenlik garantisi değildir.</span>

@@ -86,3 +86,14 @@ export async function fetchStats(): Promise<{ known: number } | null> {
     return known > 0 ? { known } : null
   } catch { return null }
 }
+
+/** A recent phishing host as the API returns it: already masked server-side. */
+export interface RecentCatch { host: string; target: string; source: string }
+
+/** Newest known phishing hosts for the "Son yakalananlar" list; empty on any failure. */
+export async function fetchRecent(limit = 6): Promise<RecentCatch[]> {
+  try {
+    const d = await parse<RecentCatch[]>(await fetch(`${API}/check/recent?limit=${limit}`))
+    return Array.isArray(d) ? d.map(({ host, target, source }) => ({ host, target, source })) : []
+  } catch { return [] }
+}

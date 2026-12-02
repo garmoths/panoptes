@@ -132,3 +132,39 @@ def test_check_endpoint(monkeypatch):
     with TestClient(app) as client:
         body = client.post('/api/v2/check', json={'text': 'https://paypa1-login.top/verify'}).json()
     assert body['kind'] == 'url' and body['level'] == 'danger' and body['signals'][0]['reason']
+
+
+def test_mask_host_keeps_shape_not_host():
+    from modules.engine.router import mask_host
+    assert mask_host('paypa1-login.top') == 'p••••••n.top'
+    assert mask_host('www.webmailadmin0.myfreesites.net') == 'w••••••0.m••••••s.net'
+    assert 'paypa1' not in mask_host('secure.paypa1.com')
+
+
+def test_recent_endpoint_masks_dedupes_and_labels(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from fastapi.testclient import TestClient
+
+    from app.database import SessionLocal
+    from app.main import app
+    from app.models import PhishingURL
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    with TestClient(app) as client:
+        with SessionLocal() as db:
+            db.query(PhishingURL).delete()
+            db.add_all([
+                PhishingURL(phish_id='T-1', url='https://paypa1-login.top/a', url_hash='h1', domain_norm='paypa1-login.top', target='PayPal', submission_time=now),
+                PhishingURL(phish_id='T-2', url='https://paypa1-login.top/b', url_hash='h2', domain_norm='paypa1-login.top', target='PayPal', submission_time=now - timedelta(minutes=1)),
+                PhishingURL(phish_id='CRAWL-3', url='https://kargo-ptt.xyz/', url_hash='h3', domain_norm='kargo-ptt.xyz', target='Other', submission_time=now - timedelta(minutes=2)),
+            ])
+            db.commit()
+        body = client.get('/api/v2/check/recent?limit=5').json()
+        with SessionLocal() as db:
+            db.query(PhishingURL).delete()
+            db.commit()
+    assert [r['host'] for r in body] == ['p••••••n.top', 'k••••••t.xyz']
+    assert body[0]['target'] == 'PayPal' and body[0]['source'] == 'PhishTank'
+    assert body[1]['target'] == '' and body[1]['source'] == 'Panoptes Keşif'
+    assert all('paypa1' not in r['host'] and 'kargo' not in r['host'] for r in body)
