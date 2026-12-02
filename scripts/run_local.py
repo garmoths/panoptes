@@ -104,7 +104,7 @@ def setup():
         say('Frontend bağımlılıkları kontrol ediliyor…')
         execute(['npm', 'ci', '--no-fund', '--no-audit'], cwd=front)
         node_stamp.write_text(lock_hash)
-    paths = [front / name for name in ('package.json', 'package-lock.json', 'vite.config.js', 'index.html')]
+    paths = [front / name for name in ('package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json', 'index.html')]
     paths += [p for directory in ('src', 'public') for p in (front / directory).rglob('*') if p.is_file()]
     build_hash = fingerprint(paths)
     build_stamp = front / 'dist/.panoptes-build'
