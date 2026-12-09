@@ -8,18 +8,31 @@ mobile), fetches their icons and logos, and keeps only perceptual hashes in
 * it matches a legitimate dataset page that is not on the brand's domains (a generic icon).
 
 ``backfill`` hashes icons and stored screenshots for samples captured before issue #9.
+
+``learn`` finds clone looks: a screenshot or icon on phishing samples that imitate one brand,
+seen on at least two unrelated registrable domains (so a hosting platform's default favicon,
+like every blogspot.com page sharing Blogger's, never becomes a brand), never on samples of
+another brand and never on a legitimate page off the brand's own domains.
+
+``measure`` checks the acceptance bar: among phishing samples that impersonate a brand with
+references (the brand named in the host or the page title, off the brand's own domains), how
+many get ``visual_brand``; and how many legitimate samples do (should be none).
 """
 import json
+import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 from modules.engine import visual
 from modules.engine.brands import BRANDS, Brand
+from modules.engine.cloaking import asks_secrets
 from modules.engine.page_signals import Page
 from modules.engine.score import fetch_page
 from modules.engine.signals import parse
+from modules.engine.url_signals import brand_owned, brands_in
 
 from .sources import login_pages
 from .store import Sample, Store
@@ -137,3 +150,112 @@ def backfill(store: Store, limit: int = 2000, *, fetch_image: Callable[[str], by
                 store.set_visual(s.url, s.visual)
                 done += 1
     return done
+
+
+TITLE = re.compile(r'<title[^>]*>(.*?)</title>', re.I | re.S)
+
+
+def impersonated(sample: Sample, with_refs: set[str]) -> Brand | None:
+    """The referenced brand a phishing sample pretends to be: named in its host or page title."""
+    url = sample.final_url or sample.url
+    t = parse(url)
+    if brand_owned(t):
+        return None
+    html = sample.html if sample.desktop_alive else sample.mobile_html
+    m = TITLE.search(html[:200_000] or '')
+    text = ' '.join([t.host, m.group(1) if m else ''])
+    found = [b for b in brands_in(text.lower(), strict=True) if b.name in with_refs]
+    return found[0] if found else None
+
+
+MIN_DOMAINS = 2
+
+
+def _named(sample: Sample) -> Brand | None:
+    return impersonated(sample, {b.name for b in BRANDS})
+
+
+def learn(samples: list[Sample]) -> list[visual.Ref]:
+    """Clone looks from phishing samples (see the module docstring)."""
+    cands: list[tuple[visual.Ref, str]] = []      # (ref, registrable)
+    legit: list[tuple[str, visual.VisualInfo]] = []
+    for s in samples:
+        if not s.visual:
+            continue
+        info = visual.VisualInfo.from_dict(s.visual)
+        url = s.final_url or s.url
+        if s.label == 0:
+            legit.append((url, info))
+            continue
+        b = _named(s)
+        if b is None:
+            continue
+        reg = parse(url).registrable
+        cands += [(visual.Ref(b.name, 'icon', h, url), reg) for h in info.icons]
+        if info.shot is not None and info.shot.colours:
+            cands.append((visual.Ref(b.name, 'page', info.shot, url), reg))
+    kept: list[visual.Ref] = []
+    for ref, _ in cands:
+        if any(k.brand == ref.brand and _close(k, ref) for k in kept):
+            continue
+        near = [(r, reg) for r, reg in cands if _close(r, ref)]
+        if any(r.brand != ref.brand for r, _ in near):
+            continue                                  # looks like another brand's clones too
+        domains = {reg for _, reg in near}
+        if len(domains) < MIN_DOMAINS:
+            continue
+        kept.append(visual.Ref(ref.brand, ref.kind, ref.hash, f'phishing-clones:{len(domains)}'))
+    kept, _ = prune(kept, legit)
+    return kept
+
+
+def build_learned(store: Store | None = None) -> dict:
+    """Learn clone looks from every usable sample and save them for the engine."""
+    from .evaluate import usable
+    refs = learn(usable(store or Store()))
+    visual.LEARNED_FILE.parent.mkdir(parents=True, exist_ok=True)
+    visual.LEARNED_FILE.write_text(json.dumps({
+        'built_at': datetime.now(UTC).isoformat(timespec='seconds'),
+        'note': 'Perceptual hashes of phishing clones seen on 2+ domains. Rebuild: python -m app.cli dataset-visual --learn',
+        'refs': [r.to_dict() for r in refs],
+    }, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    return {'refs': len(refs), 'brands': len({r.brand for r in refs}),
+            'page': sum(r.kind == 'page' for r in refs), 'icon': sum(r.kind == 'icon' for r in refs),
+            'file': str(visual.LEARNED_FILE)}
+
+
+def measure(store: Store | None = None) -> dict:
+    """Coverage of visual_brand on impersonating phishing samples and its false alarms on legit ones."""
+    from .evaluate import held_out, signals_for, usable
+    samples = [s for s in usable(store or Store()) if s.visual]
+    tuning = learn([s for s in samples if not held_out(s.url)])
+    with_refs = {r.brand for r in visual.references()} | {r.brand for r in tuning}
+    rows: dict[str, dict[str, list]] = {'tune': {'hit': [], 'miss': [], 'legit': []},
+                                        'held_out': {'hit': [], 'miss': [], 'legit': []}}
+    with visual.using(tuning):
+        for s in samples:
+            part = rows['held_out' if held_out(s.url) else 'tune']
+            fired = any(g.code == 'visual_brand' for g in signals_for(s))
+            if s.label == 0:
+                if fired:
+                    part['legit'].append(s.url)
+                continue
+            b = impersonated(s, with_refs)
+            if b is not None:
+                clone = asks_secrets(s.html if s.desktop_alive else s.mobile_html)
+                part['hit' if fired else 'miss'].append((s.url, b.name, clone))
+
+    def summary(part: dict[str, list]) -> dict:
+        total = len(part['hit']) + len(part['miss'])
+        clones = [r for r in part['hit'] + part['miss'] if r[2]]
+        caught_clones = sum(r[2] for r in part['hit'])
+        return {'impersonating': total, 'caught': len(part['hit']),
+                'coverage': round(len(part['hit']) / total, 3) if total else None,
+                # The subset that actually asks for a password, card or code: real login clones.
+                'login_clones': len(clones), 'login_clones_caught': caught_clones,
+                'login_clone_coverage': round(caught_clones / len(clones), 3) if clones else None,
+                'legit_false_alarms': len(part['legit']), 'legit_examples': part['legit'][:5],
+                'missed_by_brand': dict(Counter(b for _, b, _ in part['miss']).most_common(8))}
+    return {'hashed_samples': len(samples), 'brands_with_refs': len(with_refs),
+            'learned_from_tune': {'refs': len(tuning), 'page': sum(r.kind == 'page' for r in tuning)},
+            'tune': summary(rows['tune']), 'held_out': summary(rows['held_out'])}

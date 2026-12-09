@@ -26,6 +26,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +34,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from app.config import DATA_DIR
 from app.outbound import safe_get
 
 from .brands import BRANDS, Brand
@@ -42,6 +44,9 @@ from .signals import Signal, Target
 logger = logging.getLogger(__name__)
 
 REFS_FILE = Path(__file__).parent / 'data' / 'brand_visuals.json'
+#: Clone looks learned from the dataset (``dataset-visual --learn``): the same brand-imitating
+#: screenshot or icon on two or more unrelated phishing domains. Local only, like kits.json.
+LEARNED_FILE = DATA_DIR / 'engine' / 'visual_kits.json'
 PAGE_HAMMING = 10        # of 64 bits
 PAGE_COLOUR = 0.10       # mean absolute difference of the worst 10% of the 8x8 colour layout, 0..1
 LAYOUT = 8
@@ -251,13 +256,47 @@ def references(path: Path | None = None) -> list[Ref]:
     return _refs[1]
 
 
+_learned: tuple[float, list[Ref]] = (-1.0, [])
+_override: list[Ref] | None = None
+
+
+def learned(path: Path | None = None) -> list[Ref]:
+    """Clone looks learned from the dataset; empty when there is no file."""
+    global _learned
+    if _override is not None:
+        return _override
+    path = path or LEARNED_FILE
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return []
+    if mtime != _learned[0]:
+        try:
+            _learned = (mtime, [Ref.from_dict(r) for r in json.loads(path.read_text(encoding='utf-8')).get('refs', [])])
+        except (OSError, ValueError, KeyError, TypeError):
+            logger.warning('Ignoring unreadable %s', path, exc_info=True)
+            _learned = (mtime, [])
+    return _learned[1]
+
+
+@contextmanager
+def using(refs: list[Ref]):
+    """Match with these learned refs instead of the file (offline evaluation learns from the tuning half)."""
+    global _override
+    previous, _override = _override, refs
+    try:
+        yield
+    finally:
+        _override = previous
+
+
 def brand(name: str) -> Brand | None:
     return next((b for b in BRANDS if b.name == name), None)
 
 
 def match(info: VisualInfo, refs: list[Ref] | None = None) -> tuple[Ref, str] | None:
     """The closest reference this page looks like, and what matched (page | icon)."""
-    refs = references() if refs is None else refs
+    refs = references() + learned() if refs is None else refs
     best: tuple[float, Ref, str] | None = None
     if info.shot is not None:
         for r in refs:

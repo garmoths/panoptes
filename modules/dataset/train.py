@@ -16,6 +16,7 @@ import numpy as np
 from modules.engine import kits as engine_kits
 from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
+from modules.engine import visual as engine_visual
 
 from . import evaluate
 from .store import Sample, Store
@@ -74,7 +75,8 @@ def propose(store: Store | None = None) -> Proposal:
     samples = evaluate.usable(store)
     # Signals with the hand-set weights, so the prior pulls towards what a human chose; kits come
     # from the tuning half only, like in evaluation.
-    with engine_kits.using(evaluate.tuning_kits(samples)), engine_net.using_risky(*evaluate.tuning_networks(samples)):
+    with engine_kits.using(evaluate.tuning_kits(samples)), engine_net.using_risky(*evaluate.tuning_networks(samples)), \
+            engine_visual.using(evaluate.tuning_visuals(samples)):
         rows = [(s, evaluate.signals_for(s, learned=False, model=False)) for s in samples]
     base: dict[str, float] = {}
     support: dict[str, list[int]] = {}

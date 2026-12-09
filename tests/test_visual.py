@@ -272,3 +272,102 @@ def test_screenshot_passes_the_renderer_a_valid_identity(monkeypatch):
     monkeypatch.setattr(visual.subprocess, 'run', fake_run)
     data = visual.screenshot('https://kit.top/', 'mobile_tr')
     assert data and seen['token'].isalnum() and len(seen['token']) == 32
+
+
+# ── clone looks learned from the dataset ─────────────────────────────
+
+RED = dict(header=(200, 10, 20), accent=(229, 9, 20), box_x=200)
+
+
+def _clone(url, title='Netflix Giriş', shot=None, icons=(), label=1):
+    info = visual.VisualInfo(list(icons), shot)
+    html = f'<title>{title}</title><form><input type="password" name="pw"></form>' + 'x' * 300
+    return Sample(url, label, 'openphish' if label else 'tranco', '2026-12-09T00:00:00+00:00', 200, url, html,
+                  visual=info.to_dict())
+
+
+def _red_shot():
+    return visual.hash_image(png(login_page(**RED), 'JPEG', quality=80), colours=True)
+
+
+def test_a_clone_look_on_two_unrelated_domains_is_learned():
+    shot = _red_shot()
+    refs = dataset_visual.learn([_clone('https://netflix-odeme.top/', shot=shot),
+                                 _clone('https://hesap-netflix.xyz/', shot=shot)])
+    assert [(r.brand, r.kind) for r in refs] == [('Netflix', 'page')] and refs[0].source == 'phishing-clones:2'
+    # One domain is not enough: it could be a single site's own design.
+    assert dataset_visual.learn([_clone('https://netflix-odeme.top/', shot=shot)]) == []
+
+
+def test_a_hosting_platform_default_icon_never_becomes_a_brand():
+    blogger = visual.hash_image(png(other_logo()))
+    samples = [_clone(f'https://facebook-{i}.blogspot.com/', 'Facebook', icons=[blogger]) for i in range(6)]
+    assert dataset_visual.learn(samples) == [], 'every page is on blogspot.com: one registrable'
+
+
+def test_looks_shared_with_another_brand_or_a_legit_page_are_dropped():
+    shot = _red_shot()
+    clones = [_clone('https://netflix-odeme.top/', shot=shot), _clone('https://hesap-netflix.xyz/', shot=shot)]
+    assert dataset_visual.learn(clones + [_clone('https://spotify-premium.top/', 'Spotify', shot=shot)]) == []
+    legit = _clone('https://news.example/', 'Haberler', shot=shot, label=0)
+    assert dataset_visual.learn(clones + [legit]) == []
+    # The brand's own page looking the same is expected, not a reason to drop.
+    own = _clone('https://www.netflix.com/login', shot=shot, label=0)
+    assert len(dataset_visual.learn(clones + [own])) == 1
+
+
+def test_learned_looks_flag_new_clones_but_not_the_brand():
+    shot = _red_shot()
+    refs = dataset_visual.learn([_clone('https://netflix-odeme.top/', shot=shot), _clone('https://hesap-netflix.xyz/', shot=shot)])
+    info = visual.VisualInfo(shot=visual.hash_image(png(login_page(**RED)), colours=True))
+    assert visual.visual_signals(parse('https://yeni-kit.click/'), info) == [], 'nothing learned on disk yet'
+    with visual.using(refs):
+        assert [s.code for s in visual.visual_signals(parse('https://yeni-kit.click/'), info)] == ['visual_brand']
+        assert visual.visual_signals(parse('https://www.netflix.com/'), info) == []
+    visual.LEARNED_FILE.parent.mkdir(parents=True, exist_ok=True)
+    visual.LEARNED_FILE.write_text(json.dumps({'refs': [r.to_dict() for r in refs]}))
+    assert visual.visual_signals(parse('https://yeni-kit.click/'), info)
+    visual.LEARNED_FILE.write_text('not json')
+    assert visual.learned() == []
+
+
+def test_build_learned_and_measure(tmp_path):
+    store = Store(tmp_path / 'ds')
+    shot = _red_shot()
+    for i in range(8):
+        store.add(_clone(f'https://netflix-{i}-giris.top/', shot=shot))
+    store.add(_clone('https://news.example/', 'Haberler', label=0))
+    out = dataset_visual.build_learned(store)
+    assert out['refs'] == 1 and out['page'] == 1 and visual.LEARNED_FILE.exists()
+    m = dataset_visual.measure(store)
+    parts = [m['tune'], m['held_out']]
+    assert sum(p['impersonating'] for p in parts) == 8 and sum(p['legit_false_alarms'] for p in parts) == 0
+    assert sum(p['login_clones'] for p in parts) == 8
+    assert all(p['coverage'] is None or 0 <= p['coverage'] <= 1 for p in parts)
+
+
+def test_impersonated_ignores_the_brand_itself_and_unreferenced_brands():
+    s = _clone('https://netflix-odeme.top/')
+    assert dataset_visual.impersonated(s, {'Netflix'}).name == 'Netflix'
+    assert dataset_visual.impersonated(s, {'Garanti BBVA'}) is None
+    assert dataset_visual.impersonated(_clone('https://www.netflix.com/'), {'Netflix'}) is None
+
+
+def test_evaluation_learns_clone_looks_from_the_tuning_half_only(tmp_path, monkeypatch):
+    from modules.dataset import evaluate
+    seen = []
+    monkeypatch.setattr(dataset_visual, 'learn', lambda samples: seen.append([s.url for s in samples]) or [])
+    store = Store(tmp_path / 'ds')
+    for i in range(6):
+        store.add(_clone(f'https://netflix-{i}-giris.top/'))
+    result = evaluate.run(store, record=False)
+    assert result['visual_clone_looks'] == 0
+    assert seen and all(not evaluate.held_out(u) for u in seen[0])
+
+
+@pytest.mark.parametrize('flag,expected', [('--learn', '"refs": 4'), ('--measure', '"coverage": 0.5')])
+def test_cli_visual_learn_and_measure(flag, expected, monkeypatch, capsys):
+    monkeypatch.setattr(dataset_visual, 'build_learned', lambda store: {'refs': 4})
+    monkeypatch.setattr(dataset_visual, 'measure', lambda store: {'coverage': 0.5})
+    assert cli.main(['dataset-visual', flag]) == 0
+    assert expected in capsys.readouterr().out

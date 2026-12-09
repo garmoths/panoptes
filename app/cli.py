@@ -62,7 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
     dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
     commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
-    commands.add_parser('dataset-visual', help='hash icons and stored screenshots of older samples')
+    vis = commands.add_parser('dataset-visual', help='hash icons and stored screenshots of older samples')
+    vis.add_argument('--measure', action='store_true', help='report visual_brand coverage on impersonating phishing samples')
+    vis.add_argument('--learn', action='store_true', help='learn clone looks (screenshots/icons on 2+ phishing domains)')
     ap = commands.add_parser('dataset-apply-proposal', help='apply a reviewed weight proposal (data/dataset/proposals/...json)')
     ap.add_argument('path')
     commands.add_parser('dataset-prune', help='delete the oldest samples until the dataset fits DATASET_MAX_MB')
@@ -106,7 +108,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-visual':
         from modules.dataset import visual
         from modules.dataset.store import Store
-        sys.stdout.write(f'{visual.backfill(Store())} örneğe görsel iz eklendi.\n')
+        if args.learn:
+            sys.stdout.write(json.dumps(visual.build_learned(Store()), indent=2, ensure_ascii=False) + '\n')
+        elif args.measure:
+            sys.stdout.write(json.dumps(visual.measure(Store()), indent=2, ensure_ascii=False) + '\n')
+        else:
+            sys.stdout.write(f'{visual.backfill(Store())} örneğe görsel iz eklendi.\n')
     elif args.command == 'dataset-propose':
         from modules.dataset import loop
         path = loop.weekly_proposal()

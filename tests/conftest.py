@@ -40,6 +40,7 @@ def isolated_runtime(tmp_path, monkeypatch):
     from modules.engine import model, visual
     monkeypatch.setattr(model, 'MODEL_FILE', tmp_path / 'engine' / 'model.json')
     monkeypatch.setattr(visual, 'REFS_FILE', tmp_path / 'engine' / 'brand_visuals.json')
+    monkeypatch.setattr(visual, 'LEARNED_FILE', tmp_path / 'engine' / 'visual_kits.json')
     # Never read, migrate or prune the developer's real dataset (data/dataset/).
     from modules.dataset import loop, sources, store
     monkeypatch.setattr(store, 'DATASET_DIR', tmp_path / 'dataset')
