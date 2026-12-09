@@ -38,6 +38,11 @@ Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signa
 - **Look-alike domains**: `paypa1`, `ziraatbnk`, punycode, brand names on free hosting (blogspot, pages.dev, weebly, …).
 - **Page behaviour**: card or password fields, forms that post to another site or a Telegram bot, homoglyph titles, wallet-drain wording, redirect stubs.
 - **Domain age** from RDAP, no WHOIS key needed.
+- **Phishing kits**: DOM, asset, form and exfiltration fingerprints shared by many phishing sites and never seen on a legitimate one (`dataset-kits`).
+- **Cloaking**: a second fetch as a Turkish iPhone; a page that hides its login form from desktop visitors is judged on what the victim sees.
+- **Infrastructure**: first TLS certificate (Certificate Transparency), bulk certificates, hosting networks and DNS providers that serve phishing far more often than real sites, free/dynamic DNS, fast-flux TTLs.
+- **Visual brand match**: the page's favicon and logo (and, with `VISUAL_SCREENSHOTS=true`, its screenshot) compared with perceptual hashes of real login pages (`brand-refs`). Only hashes are stored, never brand images.
+- **Optional learned model** (`dataset-train --model`): gradient-boosted one-feature trees on top of the rules. It is additive, so every decision names the three features that pushed hardest, and it never runs on trusted domains. Without the model file the engine is rules only.
 - **Message wording** for SMS and e-mail: cargo, penalty and reward scenarios, urgency, requests for passwords or codes.
 
 The score comes first. A listing in a public feed (or a URL an operator confirmed through the discovery crawler) is shown separately as confirmation.
