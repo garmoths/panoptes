@@ -17,7 +17,7 @@ from pathlib import Path
 
 from app.outbound import UnsafeTarget, safe_get
 
-from . import feeds
+from . import feeds, kits
 from .domain_signals import domain_created, domain_signals
 from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
@@ -128,6 +128,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 t = final
             if page.html:
                 signals += page_signals(t, page)
+                signals += kits.kit_signals(page.html, page.url)
                 checked.append('content')
         created = rdap(t.registrable)
         if created is not None:

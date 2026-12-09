@@ -33,6 +33,10 @@ def initialize_test_schema():
 def isolated_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv('RUNTIME_DB_PATH', str(tmp_path / 'runtime.db'))
     monkeypatch.setenv('PDF_OUTPUT_DIR', str(tmp_path / 'reports'))
+    # Learned artefacts on the developer's disk (kit index, trained weights) must not change test results.
+    from modules.engine import kits, score
+    monkeypatch.setattr(kits, 'KITS_FILE', tmp_path / 'engine' / 'kits.json')
+    monkeypatch.setattr(score, 'WEIGHTS_FILE', tmp_path / 'engine' / 'weights.json')
     # Tarama önbelleği ana DB'de: her test boş önbellekle başlasın.
     from app.database import engine
     with engine.begin() as connection:

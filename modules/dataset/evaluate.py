@@ -11,7 +11,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from modules.engine import kits as engine_kits
 from modules.engine import score as engine
+from modules.engine.kits import KitIndex
 from modules.engine.page_signals import Page
 from modules.engine.signals import Signal
 
@@ -98,12 +100,23 @@ def misses(rows: list[Scored], limit: int = 20) -> dict[str, list[dict]]:
     return {'missed_phishing': [row(r) for r in missed[:limit]], 'false_alarms': [row(r) for r in false_alarms[:limit]]}
 
 
+def tuning_kits(samples: list[Sample]) -> KitIndex:
+    """Kits learned from the tuning half only, so held-out pages are never matched against themselves."""
+    from . import kits
+    return kits.build([s for s in samples if not held_out(s.url)])
+
+
 def run(store: Store | None = None, *, record: bool = True) -> dict:
+    from . import kits
     store = store or Store()
     samples = usable(store)
-    rows = score_all(samples)
+    kit_index = tuning_kits(samples)
+    with engine_kits.using(kit_index):
+        rows = score_all(samples)
+    held = [s for s in samples if held_out(s.url)]
     result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),
-              'takedowns_skipped': sum(1 for s in store.load() if s.label == 1 and is_takedown(s)), **report(rows)}
+              'takedowns_skipped': sum(1 for s in store.load() if s.label == 1 and is_takedown(s)), **report(rows),
+              'kits': {'learned_from': 'tune', 'kits': len(kit_index.kits), 'held_out': kits.coverage(held, kit_index).as_dict()}}
     if record:
         store.record_run(result['at'], json.dumps(result))
     return {**result, **misses(rows)}

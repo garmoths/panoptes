@@ -95,7 +95,14 @@ def extract(html, url):
             'links': list(dict.fromkeys(links))[:100], 'scripts': sorted(set(scripts))[:100],
             'script_hashes': sorted(set(fingerprints))[:50], 'trackers': trackers,
             'favicon_url': favicon, 'content_hash': hashlib.sha256(html.encode()).hexdigest(),
-            'has_iframe': bool(soup.find('iframe')), 'text_length': len(text)}
+            'has_iframe': bool(soup.find('iframe')), 'text_length': len(text), 'kit': known_kit(html, url)}
+
+
+def known_kit(html, url):
+    """A known phishing kit (modules/engine/kits.py) this page was built from, or None."""
+    from modules.engine import kits
+    kit = kits.index().match(kits.fingerprint(html, url))
+    return {'id': kit.id, 'sites': kit.sites} if kit else None
 
 
 def assess(features, *, http_status=200, truncated=False, rendered=False, live=True):
@@ -116,7 +123,9 @@ def assess(features, *, http_status=200, truncated=False, rendered=False, live=T
         add('sensitive_get', 'collection', 10, 'Hassas bilgi formu GET kullanıyor; bilgi adres satırına yazılabilir.')
     if features['host'].startswith('xn--') or '.xn--' in features['host']:
         add('idn', 'address', 10, 'Uluslararası alan adı kullanılıyor; benzer görünen karakterleri inceleyin.')
-    caps = {'identity': 35, 'collection': 35, 'address': 10}
+    if features.get('kit'):
+        add('kit_match', 'kit', 35, f"Sayfa, {features['kit']['sites']} oltalama sitesinde görülen bilinen bir kitle kurulmuş.")
+    caps = {'identity': 35, 'collection': 35, 'address': 10, 'kit': 35}
     score = sum(min(cap, sum(e['weight'] for e in evidence if e['group'] == group)) for group, cap in caps.items())
     available = 200 <= http_status < 300 and features['text_length'] > 0
     coverage = 'rendered' if available and rendered else 'static' if available else 'unknown'

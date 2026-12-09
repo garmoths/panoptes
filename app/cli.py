@@ -6,6 +6,7 @@ create-admin     Create (or promote) an admin user and print a new API key once.
 dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
 dataset-stats    Daily intake, sources, hard-negative share and evaluation history of the dataset.
 dataset-eval     Score the engine on the dataset (feeds off), record it, list misses.
+dataset-kits     Rebuild the phishing-kit fingerprint index the engine matches pages against.
 dataset-train    Learn per-signal weights from the dataset; --apply writes them for the engine.
 """
 import argparse
@@ -46,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     st = commands.add_parser('dataset-stats', help='print dataset sample counts, daily intake, sources and evaluation history')
     st.add_argument('--days', type=int, default=30, help='days of daily intake to show')
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
+    commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
     tr = commands.add_parser('dataset-train', help='learn per-signal weights from the dataset')
     tr.add_argument('--apply', action='store_true', help='write the weights if they beat the current ones on held-out data')
     tr.add_argument('--force', action='store_true', help='with --apply: write them even if they do not')
@@ -64,6 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-eval':
         from modules.dataset import evaluate
         sys.stdout.write(json.dumps(evaluate.run(), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'dataset-kits':
+        from modules.dataset import kits
+        sys.stdout.write(json.dumps(kits.build_and_save(), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'dataset-train':
         from modules.dataset import train
         proposal = train.propose()

@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from modules.engine import kits as engine_kits
 from modules.engine import score as engine
 
 from . import evaluate
@@ -70,8 +71,10 @@ def fit(x: np.ndarray, y: np.ndarray, w0: np.ndarray, free: np.ndarray, k: float
 def propose(store: Store | None = None) -> Proposal:
     store = store or Store()
     samples = evaluate.usable(store)
-    # Signals with the hand-set weights, so the prior pulls towards what a human chose.
-    rows = [(s, evaluate.signals_for(s, learned=False)) for s in samples]
+    # Signals with the hand-set weights, so the prior pulls towards what a human chose; kits come
+    # from the tuning half only, like in evaluation.
+    with engine_kits.using(evaluate.tuning_kits(samples)):
+        rows = [(s, evaluate.signals_for(s, learned=False)) for s in samples]
     base: dict[str, float] = {}
     support: dict[str, list[int]] = {}
     for s, sigs in rows:
