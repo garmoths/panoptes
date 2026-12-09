@@ -111,18 +111,20 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
-                learned: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                learned: bool = True, trust: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+    """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
+    judged on its content (used to measure false alarms on hard negatives, never for users)."""
     t = parse(url)
-    signals = url_signals(t)
+    signals = url_signals(t, trust=trust)
     page = None
     checked = ['url', 'brand']
-    if not is_trusted(t):
+    if not trust or not is_trusted(t):
         page = fetch(t.url)
         if page is not None:
             final = parse(page.url)
             if final.registrable != t.registrable:
                 # Judge where the visitor actually lands.
-                signals += url_signals(final)
+                signals += url_signals(final, trust=trust)
                 t = final
             if page.html:
                 signals += page_signals(t, page)

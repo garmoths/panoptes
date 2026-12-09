@@ -4,7 +4,7 @@ Commands
 --------
 create-admin     Create (or promote) an admin user and print a new API key once.
 dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
-dataset-stats    Print how many samples the dataset holds and the evaluation history.
+dataset-stats    Daily intake, sources, hard-negative share and evaluation history of the dataset.
 dataset-eval     Score the engine on the dataset (feeds off), record it, list misses.
 dataset-train    Learn per-signal weights from the dataset; --apply writes them for the engine.
 """
@@ -43,7 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     ds.add_argument('--phish', type=int, default=200)
     ds.add_argument('--legit', type=int, default=100)
     ds.add_argument('--no-screenshots', action='store_true')
-    commands.add_parser('dataset-stats', help='print dataset sample counts and evaluation history')
+    st = commands.add_parser('dataset-stats', help='print dataset sample counts, daily intake, sources and evaluation history')
+    st.add_argument('--days', type=int, default=30, help='days of daily intake to show')
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
     tr = commands.add_parser('dataset-train', help='learn per-signal weights from the dataset')
     tr.add_argument('--apply', action='store_true', help='write the weights if they beat the current ones on held-out data')
@@ -55,10 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         result = collect.run(args.phish, args.legit, screenshots=not args.no_screenshots)
         sys.stdout.write(json.dumps(result, indent=2) + '\n')
     elif args.command == 'dataset-stats':
+        from modules.dataset import metrics
         from modules.dataset.store import Store
         store = Store()
-        history = [{'at': h['at'], 'samples': h['samples'], **h['held_out']} for h in store.history(10)]
-        sys.stdout.write(json.dumps({'samples': store.stats(), 'evaluations': history}, indent=2, ensure_ascii=False) + '\n')
+        history = [{'at': h['at'], 'samples': h['samples'], **h['held_out']} for h in store.history(30)]
+        sys.stdout.write(json.dumps({**metrics.summary(store, args.days), 'evaluations': history}, indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'dataset-eval':
         from modules.dataset import evaluate
         sys.stdout.write(json.dumps(evaluate.run(), indent=2, ensure_ascii=False) + '\n')

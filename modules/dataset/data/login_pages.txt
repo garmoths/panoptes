@@ -1,0 +1,118 @@
+# Hard negatives: real login, sign-up and payment pages (one URL per line, # for comments).
+#
+# Most false alarms come from legitimate pages that ask for a password or a card, so the
+# dataset needs many of them. Brands on the engine's trusted list are included on purpose:
+# evaluation scores this source with the trusted-list shortcut switched off, so these
+# rows test the page signals themselves ("would a real bank login trip us?").
+# Pages that are gone simply fail the "alive" check during collection; prune them now and then.
+
+# ── Turkish public services ─────────────────────────────────────────
+https://giris.turkiye.gov.tr/Giris/gir
+https://www.turkiye.gov.tr/
+https://ivd.gib.gov.tr/
+https://dijital.gib.gov.tr/
+https://www.sgk.gov.tr/
+https://uyap.gov.tr/
+https://vatandas.uyap.gov.tr/
+https://www.mhrs.gov.tr/vatandas/
+https://enabiz.gov.tr/
+https://www.osym.gov.tr/
+https://ais.osym.gov.tr/
+https://www.meb.gov.tr/
+https://e-okul.meb.gov.tr/
+https://www.ptt.gov.tr/
+https://gonderitakip.ptt.gov.tr/
+
+# ── Turkish banks and payments ──────────────────────────────────────
+https://www.garantibbva.com.tr/
+https://sube.garantibbva.com.tr/isube/login/login/passwordentrypersonal-tr
+https://www.isbank.com.tr/
+https://www.ziraatbank.com.tr/tr
+https://www.akbank.com/
+https://www.yapikredi.com.tr/
+https://www.qnb.com.tr/
+https://www.denizbank.com/
+https://www.halkbank.com.tr/
+https://www.vakifbank.com.tr/
+https://www.enpara.com/
+https://www.teb.com.tr/
+https://www.ingbank.com.tr/
+https://www.kuveytturk.com.tr/
+https://www.papara.com/
+https://www.ininal.com/
+https://www.iyzico.com/
+https://www.paycell.com.tr/
+
+# ── Cargo ───────────────────────────────────────────────────────────
+https://www.yurticikargo.com/
+https://www.araskargo.com.tr/
+https://www.mngkargo.com.tr/
+https://www.suratkargo.com.tr/
+https://www.hepsijet.com/
+https://www.trendyolexpress.com/
+
+# ── Telcos ──────────────────────────────────────────────────────────
+https://www.turkcell.com.tr/
+https://www.vodafone.com.tr/
+https://www.turktelekom.com.tr/
+https://www.superonline.net/
+
+# ── Turkish shops and marketplaces (login / account pages) ─────────
+https://www.trendyol.com/giris
+https://www.hepsiburada.com/uyelik/giris
+https://www.n11.com/giris-yap
+https://www.ciceksepeti.com/uye-girisi
+https://www.getir.com/
+https://www.migros.com.tr/
+https://www.a101.com.tr/
+https://www.sahibinden.com/
+https://www.letgo.com/
+https://www.pazarama.com/
+https://www.idefix.com/
+https://www.decathlon.com.tr/
+https://www.gratis.com/
+https://www.watsons.com.tr/
+https://www.thy.com/
+https://www.flypgs.com/
+
+# ── Global email, cloud and social sign-in ─────────────────────────
+https://login.microsoftonline.com/
+https://outlook.live.com/owa/
+https://accounts.google.com/signin
+https://appleid.apple.com/sign-in
+https://www.icloud.com/
+https://login.yahoo.com/
+https://www.netflix.com/login
+https://www.paypal.com/signin
+https://github.com/login
+https://gitlab.com/users/sign_in
+https://www.dropbox.com/login
+https://www.linkedin.com/login
+https://www.instagram.com/accounts/login/
+https://www.facebook.com/login/
+https://discord.com/login
+https://store.steampowered.com/login/
+https://accounts.spotify.com/tr/login
+https://account.booking.com/sign-in
+https://www.airbnb.com/login
+https://slack.com/signin
+https://zoom.us/signin
+https://www.canva.com/login
+https://www.notion.so/login
+https://id.atlassian.com/login
+https://login.salesforce.com/
+https://wordpress.com/log-in
+https://users.wix.com/signin
+https://www.namecheap.com/myaccount/login/
+https://www.coinbase.com/signin
+https://www.binance.com/en/login
+https://www.kraken.com/sign-in
+https://www.ebay.com/signin/
+https://signin.aws.amazon.com/
+https://www.shopify.com/login
+https://mail.proton.me/login
+https://www.adobe.com/
+https://www.office.com/
+https://twitter.com/i/flow/login
+https://www.twitch.tv/login
+https://www.reddit.com/login/

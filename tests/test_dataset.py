@@ -40,6 +40,8 @@ def test_pick_skips_known_and_duplicate_urls():
 
 def test_phishing_candidates_interleave_feeds(tmp_path, monkeypatch):
     monkeypatch.setattr(feeds, 'FEED_DIR', tmp_path)
+    monkeypatch.setattr(sources, 'phishunt', lambda: [])
+    monkeypatch.setattr(sources, 'phishing_database', lambda: [])
     (tmp_path / 'openphish.txt').write_text('https://o1.example/a\nhttps://o2.example/b\nhttps://o3.example/c\n')
     (tmp_path / 'phishing_army.txt').write_text('army1.example\n\n')
     got = sources.phishing_candidates()

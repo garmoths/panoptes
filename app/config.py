@@ -78,10 +78,14 @@ class Settings(BaseSettings):
     certstream_threshold: int = Field(40, validation_alias=_env('CERTSTREAM_THRESHOLD'))
 
     # ── Training dataset (modules/dataset) ────────────────────────────────
+    # Two runs a day (04:40 and 16:40): 2 x (400 + 150) = 1100 new samples a day.
     dataset_enabled: bool = True
-    dataset_phish_per_run: int = Field(200, ge=0, le=2000)
-    dataset_legit_per_run: int = Field(100, ge=0, le=2000)
+    dataset_phish_per_run: int = Field(400, ge=0, le=2000)
+    dataset_legit_per_run: int = Field(150, ge=0, le=2000)
     dataset_screenshots: bool = True
+    # USOM (Siber Güvenlik Başkanlığı) as a local-only phishing source. Off by default: its terms
+    # forbid reproducing or redistributing the list without written permission. See modules/dataset/sources.py.
+    dataset_usom: bool = False
 
     @field_validator('*', mode='before')
     @classmethod

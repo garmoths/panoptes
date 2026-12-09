@@ -17,12 +17,20 @@ from modules.engine.signals import Signal
 
 from .store import Sample, Store
 
-#: Hosting "site suspended / not found" pages: a feed still lists the URL, but the kit is gone.
+#: Hosting "site suspended / not found" pages, registrar parking and browser-vendor warning
+#: interstitials: a feed still lists the URL, but the kit is gone.
 TAKEDOWN = re.compile(
     r'site (is )?(temporarily )?unavailable|account (has been )?suspended|this (site|page|account) (has been|was) (suspended|disabled|removed)'
     r'|site not found|deployment not found|no such app|page not found|404 not found|domain (is )?(for sale|parked)'
     r'|this site can.?t be reached|web page blocked|phishing (site|page) (detected|removed)|violat\w+ (our|the) terms'
-    r'|временно недоступен|закончилась подписка|bu site askıya alındı|sayfa bulunamadı', re.I)
+    r'|suspected phishing site|this website has been reported for|deceptive site ahead|reported (as )?(unsafe|phishing)'
+    r"|there isn.?t a github pages site here|firebase hosting setup complete|project not found|application error"
+    r'|website (is )?(expired|suspended|disabled)|this domain (name )?(has expired|is expired|may be for sale)|buy this domain'
+    r'|parked (free|domain)|courtesy of (godaddy|namecheap)|apache2 (ubuntu|debian) default page|index of /'
+    r'|временно недоступен|закончилась подписка|bu site askıya alındı|sayfa bulunamadı|alan adı satılıktır|bu alan adı satılık', re.I)
+
+#: Real login / payment pages: scored with the trusted-list shortcut off (see collect.HARD_NEGATIVE_SOURCES).
+HARD_NEGATIVE_SOURCES = frozenset({'login'})
 
 
 def held_out(url: str) -> bool:
@@ -46,7 +54,8 @@ class Scored:
 def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
     page = Page(sample.final_url or sample.url, sample.status or 0, sample.html)
     created = datetime.fromisoformat(sample.created) if sample.created else None
-    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned)
+    trust = sample.source not in HARD_NEGATIVE_SOURCES
+    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust)
     return signals
 
 
@@ -74,8 +83,11 @@ def rates(rows: list[Scored]) -> dict[str, float | int]:
 
 
 def report(rows: list[Scored]) -> dict:
+    by_source: dict[str, list[Scored]] = {}
+    for r in rows:
+        by_source.setdefault(r.sample.source, []).append(r)
     return {'tune': rates([r for r in rows if not r.held_out]), 'held_out': rates([r for r in rows if r.held_out]),
-            'all': rates(rows)}
+            'all': rates(rows), 'by_source': {src: rates(rs) for src, rs in sorted(by_source.items())}}
 
 
 def misses(rows: list[Scored], limit: int = 20) -> dict[str, list[dict]]:

@@ -6,10 +6,12 @@ disposable, form-blocking browser in ``app.discovery.render`` run as a subproces
 """
 import json
 import logging
+import math
 import os
 import random
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
@@ -52,6 +54,14 @@ def snapshot(url: str, label: int, source: str) -> Sample:
     return sample
 
 
+#: No source may fill more than this share of a run while others still have candidates.
+MAX_SOURCE_SHARE = 0.4
+#: Copies of one kit across throwaway hosts would swamp the set: cap samples per operator.
+DOMAIN_CAP_RUN = 2
+DOMAIN_CAP_TOTAL = 8
+HARD_NEGATIVE_SOURCES = frozenset({'login'})
+
+
 def pick(candidates: list[tuple[str, str]], known: set[str], n: int, *, shuffle: bool) -> list[tuple[str, str]]:
     fresh = list({url: src for url, src in candidates if url_hash(url) not in known}.items())
     if shuffle:
@@ -59,12 +69,73 @@ def pick(candidates: list[tuple[str, str]], known: set[str], n: int, *, shuffle:
     return fresh[:n]
 
 
+def allocate(candidates: list[tuple[str, str]], known: set[str], n: int,
+             existing: Counter | None = None) -> list[tuple[str, str]]:
+    """Up to ``n`` new phishing candidates, round-robin across sources (each kept newest first).
+
+    A source gets at most ``MAX_SOURCE_SHARE`` of the run until the others run dry, and no
+    operator (``sources.cap_key``) gets more than ``DOMAIN_CAP_RUN`` rows in this run or
+    ``DOMAIN_CAP_TOTAL`` in the whole set (``existing`` counts what the set already holds).
+    """
+    by_source: dict[str, list[str]] = {}
+    for url, src in candidates:
+        by_source.setdefault(src, []).append(url)
+    quota = max(1, math.ceil(n * MAX_SOURCE_SHARE))
+    total = Counter(existing or {})
+    this_run: Counter = Counter()
+    taken: Counter = Counter()
+    cursor = dict.fromkeys(by_source, 0)
+    seen: set[str] = set()
+    out: list[tuple[str, str]] = []
+
+    def next_from(src: str) -> str | None:
+        urls = by_source[src]
+        while cursor[src] < len(urls):
+            url = urls[cursor[src]]
+            cursor[src] += 1
+            key = sources.cap_key(url)
+            if url in seen or url_hash(url) in known or this_run[key] >= DOMAIN_CAP_RUN or total[key] >= DOMAIN_CAP_TOTAL:
+                continue
+            return url
+        return None
+
+    for relaxed in (False, True):
+        progress = True
+        while len(out) < n and progress:
+            progress = False
+            for src in by_source:
+                if len(out) >= n:
+                    break
+                if not relaxed and taken[src] >= quota:
+                    continue
+                found = next_from(src)
+                if found is None:
+                    continue
+                key = sources.cap_key(found)
+                seen.add(found)
+                this_run[key] += 1
+                total[key] += 1
+                taken[src] += 1
+                out.append((found, src))
+                progress = True
+    return out
+
+
+def pick_legit(candidates: list[tuple[str, str]], known: set[str], n: int) -> list[tuple[str, str]]:
+    """Hard negatives (real login pages) first, then a random draw of the rest."""
+    fresh = pick(candidates, known, len(candidates), shuffle=False)
+    hard = [r for r in fresh if r[1] in HARD_NEGATIVE_SOURCES]
+    rest = [r for r in fresh if r[1] not in HARD_NEGATIVE_SOURCES]
+    random.shuffle(rest)
+    return (hard + rest)[:n]
+
+
 def run(n_phish: int, n_legit: int, *, screenshots: bool = True, store: Store | None = None) -> dict[str, int]:
     store = store or Store()
     known = store.known()
-    # Feeds list newest first; legit pages are stable, so sample them at random.
-    rows = [(u, 1, s) for u, s in pick(sources.phishing_candidates(), known, n_phish, shuffle=False)]
-    rows += [(u, 0, s) for u, s in pick(sources.legit_candidates(), known, n_legit, shuffle=True)]
+    # Feeds list newest first: take the freshest, spread across sources and operators.
+    rows = [(u, 1, s) for u, s in allocate(sources.phishing_candidates(), known, n_phish, store.cap_counts(label=1))]
+    rows += [(u, 0, s) for u, s in pick_legit(sources.legit_candidates(), known, n_legit)]
     logger.info('Dataset run: %d phishing and %d legitimate candidates', sum(r[1] for r in rows), sum(1 - r[1] for r in rows))
 
     with ThreadPoolExecutor(16) as pool:

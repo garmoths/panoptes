@@ -51,7 +51,8 @@ def is_trusted(t: Target) -> bool:
     return t.registrable in known_good() and t.registrable not in SHARED_HOSTS and t.host not in USER_CONTENT_HOSTS
 
 
-def url_signals(t: Target) -> list[Signal]:
+def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
+    """URL-only evidence. ``trust=False`` skips the trusted-list shortcut (evaluation of hard negatives)."""
     s: list[Signal] = []
     host_part = t.host.removesuffix(t.registrable).rstrip('.')
     shared = t.registrable in SHARED_HOSTS or t.host in USER_CONTENT_HOSTS
@@ -63,7 +64,7 @@ def url_signals(t: Target) -> list[Signal]:
     except ValueError:
         pass
 
-    if is_trusted(t):
+    if trust and is_trusted(t):
         s.append(Signal('trusted_domain', -60, f'{t.registrable} bilinen ve güvenilir bir alan adı.'))
         return s
 

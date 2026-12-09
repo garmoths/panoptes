@@ -6,6 +6,7 @@ safe to delete. One row per URL (sha256 of the URL); a URL is captured only once
 import gzip
 import hashlib
 import sqlite3
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS samples (
     url_hash    TEXT PRIMARY KEY,
     url         TEXT NOT NULL,
     label       INTEGER NOT NULL,          -- 1 phishing, 0 legitimate
-    source      TEXT NOT NULL,             -- openphish | phishtank | phishing_army | tranco | turkish
+    source      TEXT NOT NULL,             -- openphish | phishtank | phishing_army | phishunt | phishing_database | usom | tranco | turkish | login
     captured_at TEXT NOT NULL,             -- UTC ISO timestamp
     status      INTEGER,                   -- HTTP status, NULL when unreachable
     final_url   TEXT,
@@ -80,6 +81,16 @@ class Store:
     def known(self) -> set[str]:
         with self._db() as db:
             return {row[0] for row in db.execute('SELECT url_hash FROM samples')}
+
+    def rows(self) -> list[tuple[str, int, str, str, int | None, int]]:
+        """(url, label, source, captured_at, status, html_bytes) for every sample, without loading HTML."""
+        with self._db() as db:
+            return db.execute('SELECT url, label, source, captured_at, status, html_bytes FROM samples').fetchall()
+
+    def cap_counts(self, *, label: int | None = None) -> Counter:
+        """Samples per operator (see ``sources.cap_key``), for the per-domain cap."""
+        from .sources import cap_key
+        return Counter(cap_key(url) for url, lab, *_ in self.rows() if label is None or lab == label)
 
     def shot_path(self, key: str) -> Path:
         return self.shot_dir / f'{key[:32]}.png'
