@@ -168,3 +168,24 @@ def test_recent_endpoint_masks_dedupes_and_labels(monkeypatch):
     assert body[0]['target'] == 'PayPal' and body[0]['source'] == 'PhishTank'
     assert body[1]['target'] == '' and body[1]['source'] == 'Panoptes Keşif'
     assert all('paypa1' not in r['host'] and 'kargo' not in r['host'] for r in body)
+
+
+@pytest.mark.parametrize('title', ['Hesabım - Giriş Yap', 'Şifremi unuttum - Oturum aç', 'Connexion à votre compte',
+                                   'Вход в аккаунт', 'Iniciar sesión', 'Anmelden – Konto'])
+def test_ordinary_non_ascii_titles_are_not_homoglyph_tricks(title):
+    """Turkish letters, accents and whole-Cyrillic titles are normal text, not filter evasion."""
+    from modules.engine.page_signals import Page, disguised, page_signals
+    assert not disguised(title)
+    t = parse('https://example-shop.com/')
+    html = f'<html><head><title>{title}</title></head><body>' + 'x' * 400 + '</body></html>'
+    assert 'homoglyph_title' not in {s.code for s in page_signals(t, Page(t.url, 200, html))}
+
+
+@pytest.mark.parametrize('title', ['Ⓛogin to your account', '𝐋𝐨𝐠𝐢𝐧 - Microsoft', 'Ｌｏｇｉｎ', 'Lоgin verify', 'Sign іn', 'Αccount verify'])
+def test_styled_or_mixed_script_login_titles_are_caught(title):
+    """Styled letters and Cyrillic/Greek look-alikes inside Latin words (the 'о' in Lоgin is Cyrillic)."""
+    from modules.engine.page_signals import Page, disguised, page_signals
+    assert disguised(title)
+    t = parse('https://example-shop.com/')
+    html = f'<html><head><title>{title}</title></head><body>' + 'x' * 400 + '</body></html>'
+    assert 'homoglyph_title' in {s.code for s in page_signals(t, Page(t.url, 200, html))}

@@ -1,5 +1,6 @@
 """Signals read from the page itself, fetched once through the SSRF-safe client."""
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from bs4 import BeautifulSoup, Tag
@@ -20,6 +21,34 @@ CRYPTO_DRAIN = re.compile(r'(seed phrase|recovery phrase|secret phrase|mnemonic|
 DOC_LURE = re.compile(r'(shared (a )?(file|document)|view (the )?document|access document|secure document|document is ready|invoice (attached|available)|download (the )?file|onedrive|sharepoint)', re.I)
 JS_REDIRECT = re.compile(r'(window\.)?location(\.href)?\s*=|location\.replace\(|http-equiv=["\']?refresh', re.I)
 OBFUSCATION = re.compile(r'eval\s*\(\s*(?:atob|unescape|decodeURIComponent|String\.fromCharCode)|document\.write\s*\(\s*(?:atob|unescape)', re.I)
+
+
+#: Unicode styles that only exist to dodge filters: 𝐋𝐨𝐠𝐢𝐧, Ⓛogin, Ｌｏｇｉｎ, ᴸᵒᵍⁱⁿ.
+STYLED = ('MATHEMATICAL', 'FULLWIDTH', 'CIRCLED', 'PARENTHESIZED', 'SQUARED', 'NEGATIVE SQUARED', 'NEGATIVE CIRCLED',
+          'SUBSCRIPT', 'SUPERSCRIPT', 'MODIFIER LETTER', 'LATIN LETTER SMALL CAPITAL', 'ROMAN NUMERAL')
+#: Cyrillic and Greek letters drawn like Latin ones (а е о р с у х і ј ѕ / Α Β Ε Κ Μ Ο Ρ Τ ...).
+CONFUSABLE = set('аеорсухіјѕԁӏһԛԝАВЕКМНОРСТХІЈЅԜαβεικμνορτυχΑΒΕΖΗΙΚΜΝΟΡΤΥΧ')
+
+
+_TO_LATIN = str.maketrans('аеорсуххіјѕԁӏһԛԝАВЕКМНОРСТХІЈЅԜαβεικμνορτυχΑΒΕΖΗΙΚΜΝΟΡΤΥΧ',
+                          'aeopcyxxijsdlhqwABEKMHOPCTXIJSWabeikmvoptyxABEZHIKMNOPTYX')
+
+
+def _latin_lookalike(c: str) -> str:
+    """Read a look-alike letter as the Latin letter it imitates (styled letters fold via NFKD)."""
+    return c.translate(_TO_LATIN)
+
+
+def disguised(title: str) -> bool:
+    """True when a title hides Latin words behind look-alike characters.
+
+    Ordinary non-ASCII text is fine: Turkish (Giriş, Hesabım), accented Latin, or a title
+    written entirely in Cyrillic or Greek. Only styled letters, or Cyrillic/Greek letters
+    mixed *inside* a Latin word, count.
+    """
+    if any(ord(c) > 127 and unicodedata.name(c, '').startswith(STYLED) for c in title):
+        return True
+    return any(any(c in CONFUSABLE for c in word) and re.search(r'[A-Za-z]', word) for word in re.findall(r'\w+', title))
 
 
 @dataclass
@@ -113,8 +142,8 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
             s.append(Signal('mirrors_brand', 20, f'Sayfadaki bağlantıların çoğu gerçek {page.brands[0].name} sitesine gidiyor (kopya sayfa).'))
 
     folded_title = fold(title)
-    if any(ord(c) > 127 and fold(c).isascii() and fold(c).isalpha() for c in title) and LOGIN_TITLE.search(folded_title) \
-            and re.search(r'[a-z]{3}', folded_title):
+    readable = fold(''.join(_latin_lookalike(c) for c in title))
+    if disguised(title) and LOGIN_TITLE.search(readable) and re.search(r'[a-z]{3}', readable):
         s.append(Signal('homoglyph_title', 30, 'Başlıkta Latin harflerine benzeyen süslü karakterler var (filtrelerden kaçma hilesi).'))
     elif LOGIN_TITLE.search(folded_title) and page.brands:
         s.append(Signal('brand_login_title', 15, f'Başlık bir {page.brands[0].name} giriş sayfası olduğunu söylüyor.'))
