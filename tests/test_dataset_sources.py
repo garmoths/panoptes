@@ -199,9 +199,9 @@ def test_hard_negatives_are_judged_on_their_content_not_the_trusted_list():
     as_login = _sample('https://www.garantibbva.com.tr/giris', 0, 'login', LOGIN)
     as_ranked = _sample('https://www.garantibbva.com.tr/giris', 0, 'tranco', LOGIN)
     login_codes = {s.code for s in evaluate.signals_for(as_login)}
-    assert 'trusted_domain' not in login_codes and 'password_form' in login_codes
-    # The brand is on its own domain, so no impersonation signal fires.
-    assert not login_codes & {'brand_login_offsite', 'brand_on_page'}
+    assert 'trusted_domain' not in login_codes
+    # The brand is on its own domain: neither impersonation nor its own login form counts against it.
+    assert not login_codes & {'brand_login_offsite', 'brand_on_page', 'password_form'}
     assert {s.code for s in evaluate.signals_for(as_ranked)} == {'trusted_domain'}
 
 

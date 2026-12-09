@@ -26,10 +26,15 @@ from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
-from .url_signals import is_trusted, url_signals
+from .url_signals import brand_owned, is_trusted, url_signals
 from .visual import VisualInfo, live_visual, visual_signals
 
 logger = logging.getLogger(__name__)
+
+#: Page signals that describe every login or payment page, so they say nothing on a brand's own domain.
+#: Exfiltration (Telegram, wallet drain, homoglyph titles, offsite forms) still counts there.
+OWN_PAGE_EXEMPT = frozenset({'card_form', 'password_form', 'bare_login', 'redirect_stub', 'brand_on_page',
+                             'brand_login_title', 'document_lure', 'hidden_from_search'})
 
 #: Higher K = more evidence needed for the same score. Calibrated by scripts/benchmark.py.
 K = 34.0
@@ -202,7 +207,11 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 signals += url_signals(final, trust=trust)
                 t = final
             if page.html:
-                signals += page_signals(t, page)
+                found = page_signals(t, page)
+                if brand_owned(t):
+                    # Core rule: a brand's own login or card page asking for a login or a card is the brand.
+                    found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]
+                signals += found
                 signals += kits.kit_signals(page.html, page.url)
                 checked.append('content')
         visual_pool = ThreadPoolExecutor(1) if visual_lookup is not None and page is not None and page.html else None
