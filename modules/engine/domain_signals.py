@@ -60,7 +60,7 @@ def domain_created(registrable: str) -> datetime | None:
         except (UnsafeTarget, ValueError, Exception):
             hit = {}
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({'events': hit.get('events', [])}))
+        cache.write_text(json.dumps({'events': hit.get('events', []), 'registrar': _registrar(hit)}))
     for event in hit.get('events', []):
         if event.get('eventAction') == 'registration':
             try:
@@ -68,6 +68,22 @@ def domain_created(registrable: str) -> datetime | None:
             except (KeyError, ValueError):
                 return None
     return None
+
+
+def _registrar(rdap: dict) -> str | None:
+    """The registrar's name from an RDAP domain answer (the vCard 'fn' of the entity with role 'registrar')."""
+    for entity in rdap.get('entities', []) or []:
+        if 'registrar' in (entity.get('roles') or []):
+            for item in (entity.get('vcardArray') or [None, []])[1]:
+                if isinstance(item, list) and len(item) >= 4 and item[0] == 'fn':
+                    return str(item[3])[:120]
+    return None
+
+
+def domain_registrar(registrable: str) -> str | None:
+    """Registrar from the cached RDAP answer (filled by ``domain_created``); None when unknown."""
+    hit = _cached_json(CACHE_DIR / 'rdap' / f'{registrable}.json', 7 * DAY)
+    return (hit or {}).get('registrar')
 
 
 def domain_signals(t: Target, created: datetime | None) -> list[Signal]:

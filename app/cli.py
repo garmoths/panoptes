@@ -7,6 +7,8 @@ dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
 dataset-stats    Daily intake, sources, hard-negative share and evaluation history of the dataset.
 dataset-eval     Score the engine on the dataset (feeds off), record it, list misses.
 dataset-kits     Rebuild the phishing-kit fingerprint index the engine matches pages against.
+network-update   Download the offline IP-to-ASN table used by the hosting signal.
+dataset-network  Learn risky hosting networks; show certificate/DNS/hosting distributions.
 dataset-propose  Fit weights now; write a proposal under data/dataset/proposals/ if they are better.
 dataset-apply-proposal  Apply a reviewed proposal file.
 dataset-prune    Delete the oldest samples until the dataset fits DATASET_MAX_MB.
@@ -53,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
     commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
     commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
+    commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
+    dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
+    dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
     ap = commands.add_parser('dataset-apply-proposal', help='apply a reviewed weight proposal (data/dataset/proposals/...json)')
     ap.add_argument('path')
     commands.add_parser('dataset-prune', help='delete the oldest samples until the dataset fits DATASET_MAX_MB')
@@ -79,6 +84,16 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-kits':
         from modules.dataset import kits
         sys.stdout.write(json.dumps(kits.build_and_save(), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'network-update':
+        from modules.engine import network_signals
+        sys.stdout.write(f'{network_signals.update_asn_table()} IP aralığı yüklendi: {network_signals.ASN_TABLE}\n')
+    elif args.command == 'dataset-network':
+        from modules.dataset import network
+        from modules.dataset.store import Store
+        store = Store()
+        if args.backfill:
+            sys.stdout.write(f'{network.backfill(store)} örneğe ağ bilgisi eklendi.\n')
+        sys.stdout.write(json.dumps(network.build_and_save(store), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'dataset-propose':
         from modules.dataset import loop
         path = loop.weekly_proposal()

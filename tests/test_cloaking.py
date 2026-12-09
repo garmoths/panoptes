@@ -94,6 +94,7 @@ def test_mobile_headers_look_like_a_turkish_iphone():
 def test_snapshot_keeps_both_views(monkeypatch):
     monkeypatch.setattr(collect, 'fetch_page', lambda url: P(url, DECOY))
     monkeypatch.setattr(collect, 'fetch_mobile_page', lambda url: P(url, KIT))
+    monkeypatch.setattr(collect, 'live_network', lambda t: None)
     monkeypatch.setattr(collect, 'domain_created', lambda reg: None)
     s = collect.snapshot('https://cloaked-kit.top/', 1, 'openphish')
     assert s.html == DECOY and s.mobile_html == KIT and s.mobile_status == 200

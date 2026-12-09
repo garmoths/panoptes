@@ -37,6 +37,10 @@ def isolated_runtime(tmp_path, monkeypatch):
     from modules.engine import kits, score
     monkeypatch.setattr(kits, 'KITS_FILE', tmp_path / 'engine' / 'kits.json')
     monkeypatch.setattr(score, 'WEIGHTS_FILE', tmp_path / 'engine' / 'weights.json')
+    from modules.engine import network_signals
+    monkeypatch.setattr(network_signals, 'NET_DIR', tmp_path / 'engine' / 'net')
+    monkeypatch.setattr(network_signals, 'ASN_TABLE', tmp_path / 'engine' / 'ip2asn-v4.tsv.gz')
+    monkeypatch.setattr(network_signals, 'RISKY_ASN_FILE', tmp_path / 'engine' / 'risky_asn.json')
     # Tarama önbelleği ana DB'de: her test boş önbellekle başlasın.
     from app.database import engine
     with engine.begin() as connection:

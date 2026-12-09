@@ -19,7 +19,8 @@ from pathlib import Path
 from app.outbound import UnsafeTarget, safe_get
 
 from . import cloaking, feeds, kits
-from .domain_signals import domain_created, domain_signals
+from .domain_signals import domain_created, domain_registrar, domain_signals
+from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
@@ -63,6 +64,11 @@ def apply_learned(signals: list[Signal]) -> list[Signal]:
 
 Fetcher = Callable[[str], Page | None]
 Rdap = Callable[[str], datetime | None]
+NetLookup = Callable[[Target], NetInfo | None]
+
+
+def live_network(t: Target) -> NetInfo | None:
+    return network_info(t, domain_registrar(t.registrable))
 
 
 @dataclass
@@ -116,6 +122,14 @@ def _fetch_views(url: str, fetch: Fetcher, fetch_mobile: Fetcher | None) -> tupl
         return desktop.result(), mobile.result()
 
 
+def _safe_net(lookup: NetLookup, t: Target) -> NetInfo | None:
+    try:
+        return lookup(t)
+    except Exception:
+        logger.debug('Network lookup failed', exc_info=True)
+        return None
+
+
 def _dedupe(signals: list[Signal]) -> list[Signal]:
     seen: dict[str, Signal] = {}
     for s in signals:
@@ -125,14 +139,15 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
-                learned: bool = True, trust: bool = True,
-                fetch_mobile: Fetcher | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                learned: bool = True, trust: bool = True, fetch_mobile: Fetcher | None | bool = True,
+                network: NetLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
     judged on its content (used to measure false alarms on hard negatives, never for users).
 
     ``fetch_mobile`` fetches the Turkish mobile view for the cloaking check. Left at True it is
     the real mobile fetcher only when ``fetch`` is the real fetcher too, so callers that pass a
     stub ``fetch`` never reach the network by accident; pass None to skip the second view.
+    ``network`` (certificate, DNS, hosting) follows the same rule and runs alongside the fetch.
     """
     t = parse(url)
     signals = url_signals(t, trust=trust)
@@ -142,7 +157,16 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         mobile_fetcher: Fetcher | None = fetch_mobile_page if fetch is fetch_page else None
     else:
         mobile_fetcher = fetch_mobile or None
+    if network is True:
+        net_lookup: NetLookup | None = live_network if fetch is fetch_page else None
+    else:
+        net_lookup = network or None
     if not trust or not is_trusted(t):
+        net_future = None
+        pool = ThreadPoolExecutor(1) if net_lookup else None
+        if pool is not None and net_lookup is not None:
+            net_future = pool.submit(_safe_net, net_lookup, t)
+        first = t
         page, mobile = _fetch_views(t.url, fetch, mobile_fetcher)
         cloaked = cloaking.compare(page, mobile)
         if cloaked is not None:
@@ -165,6 +189,12 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         if created is not None:
             checked.append('age')
         signals += domain_signals(t, created)
+        if net_lookup is not None and pool is not None and net_future is not None:
+            info = net_future.result()
+            pool.shutdown(wait=False)
+            if t.registrable != first.registrable:
+                info = _safe_net(net_lookup, t)  # judge the landing site's infrastructure
+            signals += network_signals(info)
     return t, _dedupe(apply_learned(signals) if learned else signals), page, checked
 
 

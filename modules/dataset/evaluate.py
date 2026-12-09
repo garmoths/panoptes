@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from modules.engine import kits as engine_kits
+from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
 from modules.engine.kits import KitIndex
 from modules.engine.page_signals import Page
@@ -59,8 +60,11 @@ def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
     trust = sample.source not in HARD_NEGATIVE_SOURCES
     # Older samples have no mobile view: skip the cloaking comparison for them rather than guess.
     mobile = Page(sample.mobile_final_url or sample.url, sample.mobile_status or 0, sample.mobile_html) if sample.mobile_html else None
+    # Infrastructure as it was at capture time; older samples without it simply have none.
+    info = engine_net.NetInfo.from_dict(sample.network) if sample.network else None
     _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
-                                          fetch_mobile=(lambda _u: mobile) if mobile else None)
+                                          fetch_mobile=(lambda _u: mobile) if mobile else None,
+                                          network=(lambda _t: info) if info else None)
     return signals
 
 
@@ -91,12 +95,19 @@ def report(rows: list[Scored]) -> dict:
     by_source: dict[str, list[Scored]] = {}
     for r in rows:
         by_source.setdefault(r.sample.source, []).append(r)
+    support: dict[str, list[int]] = {}
+    for r in rows:
+        for sig in r.signals:
+            support.setdefault(sig.code, [0, 0])[r.sample.label] += 1
     by_day: dict[str, list[Scored]] = {}
     for r in rows:
         by_day.setdefault(r.sample.captured_at[:10], []).append(r)
     return {'tune': rates([r for r in rows if not r.held_out]), 'held_out': rates([r for r in rows if r.held_out]),
             'all': rates(rows), 'by_source': {src: rates(rs) for src, rs in sorted(by_source.items())},
-            'by_day': {day: rates(rs) for day, rs in sorted(by_day.items())[-30:]}}
+            'by_day': {day: rates(rs) for day, rs in sorted(by_day.items())[-30:]},
+            # How often each signal fires on legitimate vs phishing samples: a signal that does not
+            # separate them is a candidate for removal.
+            'signal_support': {code: {'legit': n[0], 'phishing': n[1]} for code, n in sorted(support.items())}}
 
 
 def misses(rows: list[Scored], limit: int = 20) -> dict[str, list[dict]]:
@@ -113,12 +124,18 @@ def tuning_kits(samples: list[Sample]) -> KitIndex:
     return kits.build([s for s in samples if not held_out(s.url)])
 
 
+def tuning_networks(samples: list[Sample]) -> dict[str, dict]:
+    """Risky hosting networks learned from the tuning half only (no held-out leakage)."""
+    from .network import risky_networks
+    return risky_networks([s for s in samples if not held_out(s.url)])
+
+
 def run(store: Store | None = None, *, record: bool = True) -> dict:
     from . import kits
     store = store or Store()
     samples = usable(store)
     kit_index = tuning_kits(samples)
-    with engine_kits.using(kit_index):
+    with engine_kits.using(kit_index), engine_net.using_risky(tuning_networks(samples)):
         rows = score_all(samples)
     held = [s for s in samples if held_out(s.url)]
     result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),

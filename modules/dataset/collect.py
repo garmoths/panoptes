@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 from modules.engine.cloaking import asks_secrets
 from modules.engine.domain_signals import domain_created
-from modules.engine.score import fetch_mobile_page, fetch_page
+from modules.engine.score import fetch_mobile_page, fetch_page, live_network
 from modules.engine.signals import parse
 
 from . import sources
@@ -57,11 +57,19 @@ def snapshot(url: str, label: int, source: str) -> Sample:
         sample.status, sample.final_url, sample.html = page.status, page.url, page.html
     landed = page if page is not None else mobile
     if landed is not None:
+        target_landed = parse(landed.url)
         try:
-            created = domain_created(parse(landed.url).registrable)
+            created = domain_created(target_landed.registrable)
             sample.created = created.isoformat() if created else None
         except Exception:
             logger.debug('RDAP lookup failed', exc_info=True)
+        if sample.alive:
+            # After the RDAP call, so the registrar from that answer is in the cache.
+            try:
+                info = live_network(target_landed)
+                sample.network = info.to_dict() if info else None
+            except Exception:
+                logger.debug('Network lookup failed', exc_info=True)
     return sample
 
 
