@@ -4,6 +4,7 @@
   A network counts when it hosts at least ``MIN_OPERATORS`` distinct phishing operators,
   at least ``MIN_SHARE`` of its samples are phishing, and at most ``MAX_LEGIT`` legitimate
   samples sit on it (big clouds host both and never qualify).
+* ``risky_dns``: the same test for name-server providers.
 * ``distributions``: per label, how often each infrastructure feature appears, so a
   signal is kept only if it separates phishing from legitimate pages.
 * ``backfill``: look up samples captured before network data existed (live, now).
@@ -23,30 +24,38 @@ from .store import Sample, Store
 MIN_OPERATORS = 5
 MIN_SHARE = 0.9
 MAX_LEGIT = 1
-SHORT_TTL = 300
+SHORT_TTL = net.FAST_FLUX_TTL
+
+
+def _risky(samples: list[Sample], keys) -> dict[str, dict]:
+    """Infrastructure keys (``keys(info) -> {key: name}``) that host many phishing operators and almost no legit sites."""
+    ops: dict[str, set[str]] = defaultdict(set)
+    phish: Counter = Counter()
+    legit: Counter = Counter()
+    names: dict[str, str] = {}
+    for s in samples:
+        for key, name in keys(net.NetInfo.from_dict(s.network)).items():
+            names[key] = name
+            if s.label == 1:
+                phish[key] += 1
+                ops[key].add(cap_key(s.final_url or s.url))
+            else:
+                legit[key] += 1
+    out = {}
+    for key, operators in ops.items():
+        total = phish[key] + legit[key]
+        if len(operators) >= MIN_OPERATORS and phish[key] / total >= MIN_SHARE and legit[key] <= MAX_LEGIT:
+            out[key] = {'name': names[key], 'phishing': phish[key], 'operators': len(operators), 'legit': legit[key]}
+    return out
 
 
 def risky_networks(samples: list[Sample]) -> dict[str, dict]:
-    ops: dict[int, set[str]] = defaultdict(set)
-    phish: Counter = Counter()
-    legit: Counter = Counter()
-    names: dict[int, str] = {}
-    for s in samples:
-        info = net.NetInfo.from_dict(s.network)
-        if info.asn is None:
-            continue
-        names[info.asn] = info.as_name or ''
-        if s.label == 1:
-            phish[info.asn] += 1
-            ops[info.asn].add(cap_key(s.final_url or s.url))
-        else:
-            legit[info.asn] += 1
-    out = {}
-    for asn, operators in ops.items():
-        total = phish[asn] + legit[asn]
-        if len(operators) >= MIN_OPERATORS and phish[asn] / total >= MIN_SHARE and legit[asn] <= MAX_LEGIT:
-            out[str(asn)] = {'name': names[asn], 'phishing': phish[asn], 'operators': len(operators), 'legit': legit[asn]}
-    return out
+    return _risky(samples, lambda i: {str(i.asn): i.as_name or ''} if i.asn is not None else {})
+
+
+def risky_dns(samples: list[Sample]) -> dict[str, dict]:
+    """Name-server providers (registrable domain of the NS host) learned the same way as hosting networks."""
+    return _risky(samples, lambda i: {p: p for p in {net.ns_provider(n) for n in i.ns} if p})
 
 
 def distributions(samples: list[Sample], *, now: datetime | None = None) -> dict:
@@ -71,6 +80,7 @@ def distributions(samples: list[Sample], *, now: datetime | None = None) -> dict
         'new_certificate': new_cert,
         'bulk_certificate': lambda x: x.cert_bulk >= net.BULK_NAMES,
         'short_ttl': lambda x: x.ttl is not None and x.ttl < SHORT_TTL,
+        'free_dns': lambda x: any(net.ns_provider(n) in net.FREE_DNS for n in x.ns),
         'cert_known': lambda x: bool(x.cert_first),
         'asn_known': lambda x: x.asn is not None,
     }
@@ -79,7 +89,7 @@ def distributions(samples: list[Sample], *, now: datetime | None = None) -> dict
     for field in ('as_name', 'registrar', 'cert_issuer'):
         out['top_' + field] = {lab: Counter(str(getattr(x, field) or '?') for x in rows[label]).most_common(8)
                                for lab, label in (('phishing', 1), ('legit', 0))}
-    ns = {lab: Counter(n.split('.', 1)[-1] for x in rows[label] for n in x.ns[:1]).most_common(8)
+    ns = {lab: Counter(net.ns_provider(x.ns[0]) for x in rows[label] if x.ns).most_common(8)
           for lab, label in (('phishing', 1), ('legit', 0))}
     out['top_ns_provider'] = ns
     return out
@@ -108,8 +118,8 @@ def build_and_save(store: Store | None = None) -> dict:
     """Write data/engine/risky_asn.json from every usable sample and report the distributions."""
     from . import evaluate
     samples = evaluate.usable(store or Store())
-    risky = risky_networks(samples)
+    risky, ns = risky_networks(samples), risky_dns(samples)
     net.RISKY_ASN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    net.RISKY_ASN_FILE.write_text(json.dumps({'built_at': datetime.now(UTC).isoformat(timespec='seconds'), 'asns': risky},
+    net.RISKY_ASN_FILE.write_text(json.dumps({'built_at': datetime.now(UTC).isoformat(timespec='seconds'), 'asns': risky, 'ns': ns},
                                              indent=1, ensure_ascii=False))
-    return {'risky_networks': risky, **distributions(samples), 'file': str(net.RISKY_ASN_FILE)}
+    return {'risky_networks': risky, 'risky_dns': ns, **distributions(samples), 'file': str(net.RISKY_ASN_FILE)}

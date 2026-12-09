@@ -124,10 +124,11 @@ def tuning_kits(samples: list[Sample]) -> KitIndex:
     return kits.build([s for s in samples if not held_out(s.url)])
 
 
-def tuning_networks(samples: list[Sample]) -> dict[str, dict]:
-    """Risky hosting networks learned from the tuning half only (no held-out leakage)."""
-    from .network import risky_networks
-    return risky_networks([s for s in samples if not held_out(s.url)])
+def tuning_networks(samples: list[Sample]) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Risky hosting networks and DNS providers learned from the tuning half only (no held-out leakage)."""
+    from .network import risky_dns, risky_networks
+    tuning = [s for s in samples if not held_out(s.url)]
+    return risky_networks(tuning), risky_dns(tuning)
 
 
 def run(store: Store | None = None, *, record: bool = True) -> dict:
@@ -135,7 +136,7 @@ def run(store: Store | None = None, *, record: bool = True) -> dict:
     store = store or Store()
     samples = usable(store)
     kit_index = tuning_kits(samples)
-    with engine_kits.using(kit_index), engine_net.using_risky(tuning_networks(samples)):
+    with engine_kits.using(kit_index), engine_net.using_risky(*tuning_networks(samples)):
         rows = score_all(samples)
     held = [s for s in samples if held_out(s.url)]
     result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),

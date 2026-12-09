@@ -215,7 +215,7 @@ def test_risky_networks_need_many_operators_and_almost_no_legit_sites():
 
 def test_distributions_compare_labels():
     fresh = (datetime.now(UTC) - timedelta(days=2)).isoformat()[:19]
-    samples = [_s('https://a-kit.top/', 1, asn=1, cert_first=fresh, ttl=60), _s('https://b-kit.top/', 1, asn=1, cert_first='2020-01-01T00:00:00'),
+    samples = [_s('https://a-kit.top/', 1, asn=1, cert_first=fresh, ttl=30), _s('https://b-kit.top/', 1, asn=1, cert_first='2020-01-01T00:00:00'),
                _s('https://shop.com/', 0, asn=2, cert_first='2018-01-01T00:00:00', ttl=3600)]
     d = dataset_network.distributions(samples)
     assert d['samples_with_network'] == {'phishing': 2, 'legit': 1}
@@ -259,3 +259,63 @@ def test_network_info_combines_parts_and_survives_failures(host, monkeypatch, tm
     assert (info.asn, info.ttl, info.registrar, info.cert_bulk) == (64500, 60, 'Cheap Names LLC', 3)
     monkeypatch.setattr(net, 'dns', lambda h, r: (_ for _ in ()).throw(OSError('no network')))
     assert net.network_info(parse(host)).ip is None
+
+
+# ── DNS signals ──────────────────────────────────────────────────────
+
+def test_ns_provider_is_the_registrable_domain_of_the_name_server():
+    assert net.ns_provider('ns1.cloudflare.com.') == 'cloudflare.com'
+    assert net.ns_provider('NS2.AFRAID.ORG') == 'afraid.org'
+    assert net.ns_provider('ns-12.awsdns-01.co.uk') == 'awsdns-01.co.uk'
+    assert net.ns_provider('') == ''
+
+
+def test_free_dynamic_dns_and_fast_flux_ttl_are_signals():
+    info = net.NetInfo(ns=['ns1.afraid.org', 'ns2.afraid.org'], ttl=30)
+    codes = {s.code: s for s in net.network_signals(info, now=NOW)}
+    assert set(codes) == {'free_dns', 'short_ttl'}
+    assert 'afraid.org' in codes['free_dns'].reason and '30 sn' in codes['short_ttl'].reason
+    assert all(s.group == 'age' for s in codes.values())
+
+
+def test_common_dns_setups_stay_quiet():
+    for info in (net.NetInfo(ns=['ns1.cloudflare.com'], ttl=300),        # Cloudflare proxy
+                 net.NetInfo(ns=['ns-1.awsdns-01.com'], ttl=60),          # AWS load balancer
+                 net.NetInfo(ns=['ns1.turkticaret.net'], ttl=3600)):
+        assert net.network_signals(info, now=NOW) == []
+
+
+def test_learned_risky_dns_provider_is_a_signal_but_free_dns_wins():
+    with net.using_risky({}, {'cheapns.top': {'name': 'cheapns.top'}}):
+        assert [s.code for s in net.network_signals(net.NetInfo(ns=['a.cheapns.top']), now=NOW)] == ['risky_dns']
+        both = net.NetInfo(ns=['a.cheapns.top', 'ns1.duckdns.org'])
+        assert [s.code for s in net.network_signals(both, now=NOW)] == ['free_dns']
+    assert net.network_signals(net.NetInfo(ns=['a.cheapns.top']), now=NOW) == []
+
+
+def test_risky_dns_file_is_read_with_the_asns(tmp_path):
+    path = tmp_path / 'risky.json'
+    path.write_text(json.dumps({'asns': {'64500': {}}, 'ns': {'cheapns.top': {}}}))
+    assert set(net.risky_asns(path)) == {'64500'} and set(net.risky_ns(path)) == {'cheapns.top'}
+    old = tmp_path / 'old.json'
+    old.write_text(json.dumps({'asns': {'1': {}}}))       # files written before DNS learning
+    assert net.risky_ns(old) == {} and set(net.risky_asns(old)) == {'1'}
+
+
+def test_risky_dns_providers_are_learned_like_networks():
+    samples = [_s(f'https://op{i}-kit.top/', 1, ns=[f'ns{i % 2}.cheapns.top']) for i in range(6)]
+    samples += [_s(f'https://op{i}-kit.top/', 1, ns=['ns1.cloudflare.com']) for i in range(6, 12)]
+    samples += [_s(f'https://s{i}.com/', 0, ns=['ns2.cloudflare.com']) for i in range(4)]
+    learned = dataset_network.risky_dns(samples)
+    assert set(learned) == {'cheapns.top'} and learned['cheapns.top']['operators'] == 6
+
+
+def test_build_and_save_writes_dns_providers(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    for i in range(6):
+        store.add(_s(f'https://op{i}-kit.top/', 1, asn=64500, ns=['a.cheapns.top']))
+    monkeypatch.setattr(net, 'RISKY_ASN_FILE', tmp_path / 'risky.json')
+    out = dataset_network.build_and_save(store)
+    assert set(out['risky_dns']) == {'cheapns.top'} and set(out['risky_networks']) == {'64500'}
+    assert set(net.risky_ns()) == {'cheapns.top'}
+    assert out['top_ns_provider']['phishing'][0] == ('cheapns.top', 6)

@@ -9,7 +9,8 @@ Phishers make cheap, fast infrastructure choices that a page cannot hide:
   (``python -m app.cli network-update``); networks that host phishing far more often than
   legitimate sites are learned from the dataset (``dataset-network``).
 * **DNS**: name servers and the address record's TTL, from a minimal stub resolver
-  (no extra dependency).
+  (no extra dependency). Free/dynamic DNS services, providers learned from the dataset and
+  fast-flux TTLs become signals.
 * **Registrar**: from the RDAP answer the age signal already fetches.
 
 Every lookup is cached on disk and silently skipped when a service does not answer, so the
@@ -47,6 +48,10 @@ HIT_TTL = 3 * 86400
 MISS_TTL = 3600
 NEW_CERT_DAYS = 14
 BULK_NAMES = 10
+FAST_FLUX_TTL = 60   # below this the address record is fast-flux territory (AWS load balancers sit at 60)
+# Free or dynamic DNS services: anyone can point a name at any address in minutes, no payment trail.
+FREE_DNS = ('afraid.org', 'duckdns.org', 'no-ip.com', 'noip.com', 'dynu.com', 'changeip.com', 'ydns.eu',
+            'nsupdate.info', 'dnsexit.com', 'now-dns.com', 'freedns.com', 'dynv6.com', 'dns-dynamic.net')
 
 
 @dataclass
@@ -244,22 +249,27 @@ def update_asn_table() -> int:
     return len(starts)
 
 
-_risky: tuple[float, dict[str, dict]] = (-1.0, {})
-_risky_override: dict[str, dict] | None = None
+def ns_provider(name: str) -> str:
+    """The organisation behind a name server: ns1.cloudflare.com -> cloudflare.com."""
+    return parse('http://' + name.rstrip('.')).registrable if name else ''
+
+
+_risky: tuple[float, dict[str, dict[str, dict]]] = (-1.0, {})
+_risky_override: dict[str, dict[str, dict]] | None = None
 
 
 @contextmanager
-def using_risky(asns: dict[str, dict]):
+def using_risky(asns: dict[str, dict], ns: dict[str, dict] | None = None):
     """Score with this risky-network set (evaluation learns it from the tuning half only)."""
     global _risky_override
-    previous, _risky_override = _risky_override, asns
+    previous, _risky_override = _risky_override, {'asns': asns, 'ns': ns or {}}
     try:
         yield
     finally:
         _risky_override = previous
 
 
-def risky_asns(path: Path | None = None) -> dict[str, dict]:
+def _risky_file(path: Path | None = None) -> dict[str, dict[str, dict]]:
     global _risky
     if _risky_override is not None:
         return _risky_override
@@ -270,10 +280,20 @@ def risky_asns(path: Path | None = None) -> dict[str, dict]:
         return {}
     if mtime != _risky[0]:
         try:
-            _risky = (mtime, {str(k): v for k, v in json.loads(path.read_text()).get('asns', {}).items()})
+            data = json.loads(path.read_text())
+            _risky = (mtime, {key: {str(k): v for k, v in (data.get(key) or {}).items()} for key in ('asns', 'ns')})
         except (OSError, ValueError, AttributeError):
             _risky = (mtime, {})
     return _risky[1]
+
+
+def risky_asns(path: Path | None = None) -> dict[str, dict]:
+    return _risky_file(path).get('asns', {})
+
+
+def risky_ns(path: Path | None = None) -> dict[str, dict]:
+    """DNS providers that serve phishing far more often than legitimate sites (``dataset-network``)."""
+    return _risky_file(path).get('ns', {})
 
 
 # ── putting it together ──────────────────────────────────────────────
@@ -316,4 +336,14 @@ def network_signals(info: NetInfo | None, *, now: datetime | None = None) -> lis
         s.append(Signal('bulk_certificate', 10, f'Aynı sertifika {info.cert_bulk} farklı alan adını kapsıyor (toplu kayıt kalıbı).'))
     if info.asn is not None and str(info.asn) in risky_asns():
         s.append(Signal('risky_hosting', 10, f'Site, oltalamada sık görülen bir barındırma ağında ({info.as_name or "AS" + str(info.asn)}).'))
+    providers = {ns_provider(n) for n in info.ns} - {''}
+    free = sorted(p for p in providers if p in FREE_DNS)
+    if free:
+        s.append(Signal('free_dns', 8, f'Alan adının DNS\'i ücretsiz/dinamik bir serviste ({free[0]}): kimlik bırakmadan dakikalar içinde kurulabiliyor.'))
+    else:
+        risky = sorted(p for p in providers if p in risky_ns())
+        if risky:
+            s.append(Signal('risky_dns', 8, f'Alan adının DNS sağlayıcısı ({risky[0]}) oltalama sitelerinde orantısız sık görülüyor.'))
+    if info.ttl is not None and info.ttl < FAST_FLUX_TTL:
+        s.append(Signal('short_ttl', 5, f'Adres kaydının ömrü çok kısa ({info.ttl} sn): adresi sık değişen (fast-flux) altyapılarda görülür.'))
     return s
