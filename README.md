@@ -50,14 +50,14 @@ The score comes first. A listing in a public feed (or a URL an operator confirme
 ## Accuracy
 
 <!-- accuracy:start -->
-Measured with `python -m app.cli dataset-eval` on 274 reachable pages of the dataset on 2026-12-09. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
+Measured with `python -m app.cli dataset-eval` on 447 reachable pages of the dataset on 2026-12-09. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
 
 | Threshold | Detection | False positives |
 |---|---|---|
-| "suspicious" or worse (risk ≥ 30) | **94%** | 8.7% |
-| "dangerous" (risk ≥ 60) | 82% | 4.3% |
+| "suspicious" or worse (risk ≥ 30) | **93%** | 3.2% |
+| "dangerous" (risk ≥ 60) | 83% | 1.1% |
 
-Held-out half: 62 phishing / 69 legitimate pages.
+Held-out half: 122 phishing / 94 legitimate pages.
 <!-- accuracy:end -->
 
 ## API
