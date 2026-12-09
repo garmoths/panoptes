@@ -1,0 +1,657 @@
+{
+ "built_at": "2026-12-09T16:31:15+00:00",
+ "note": "Perceptual hashes only; no brand image is stored. Rebuild: python -m app.cli brand-refs",
+ "refs": [
+  {
+   "brand": "Adobe",
+   "kind": "icon",
+   "phash": "ce3929c6bb888e39",
+   "colours": [],
+   "source": "https://www.adobe.com/"
+  },
+  {
+   "brand": "Airbnb",
+   "kind": "icon",
+   "phash": "a3f921a77b221b83",
+   "colours": [],
+   "source": "https://www.airbnb.com/login"
+  },
+  {
+   "brand": "Akbank",
+   "kind": "icon",
+   "phash": "c2a53fc0eab56a4a",
+   "colours": [],
+   "source": "https://www.akbank.com/"
+  },
+  {
+   "brand": "Akbank",
+   "kind": "icon",
+   "phash": "d30b6cf413738c8e",
+   "colours": [],
+   "source": "https://www.akbank.com/"
+  },
+  {
+   "brand": "Amazon",
+   "kind": "icon",
+   "phash": "af58f8a3a03c96c6",
+   "colours": [],
+   "source": "https://signin.aws.amazon.com/"
+  },
+  {
+   "brand": "Amazon",
+   "kind": "icon",
+   "phash": "87c2783c85cb9e36",
+   "colours": [],
+   "source": "https://signin.aws.amazon.com/"
+  },
+  {
+   "brand": "Apple",
+   "kind": "icon",
+   "phash": "e29c8d7332c9cc66",
+   "colours": [],
+   "source": "https://appleid.apple.com/sign-in"
+  },
+  {
+   "brand": "Apple",
+   "kind": "icon",
+   "phash": "e29c8d6332c9cc67",
+   "colours": [],
+   "source": "https://appleid.apple.com/sign-in"
+  },
+  {
+   "brand": "Apple",
+   "kind": "icon",
+   "phash": "e29c8d6332cdcc66",
+   "colours": [],
+   "source": "https://appleid.apple.com/sign-in"
+  },
+  {
+   "brand": "Apple",
+   "kind": "icon",
+   "phash": "eaa5945a5aa565c6",
+   "colours": [],
+   "source": "https://www.icloud.com/"
+  },
+  {
+   "brand": "Aras Kargo",
+   "kind": "icon",
+   "phash": "ea86953be68c5992",
+   "colours": [],
+   "source": "https://www.araskargo.com.tr/"
+  },
+  {
+   "brand": "Aras Kargo",
+   "kind": "icon",
+   "phash": "ea869539e68c7992",
+   "colours": [],
+   "source": "https://www.araskargo.com.tr/"
+  },
+  {
+   "brand": "Booking.com",
+   "kind": "icon",
+   "phash": "cf493ab43b288b4b",
+   "colours": [],
+   "source": "https://account.booking.com/sign-in"
+  },
+  {
+   "brand": "Coinbase",
+   "kind": "icon",
+   "phash": "bf06e0e89712ca79",
+   "colours": [],
+   "source": "https://www.coinbase.com/signin"
+  },
+  {
+   "brand": "Dropbox",
+   "kind": "icon",
+   "phash": "d2e3390c37798cc6",
+   "colours": [],
+   "source": "https://www.dropbox.com/login"
+  },
+  {
+   "brand": "Garanti BBVA",
+   "kind": "icon",
+   "phash": "b96db368c39438b2",
+   "colours": [],
+   "source": "https://sube.garantibbva.com.tr/isube/login/login/passwordentrypersonal-tr"
+  },
+  {
+   "brand": "Garanti BBVA",
+   "kind": "icon",
+   "phash": "b94db368c3b438b2",
+   "colours": [],
+   "source": "https://www.garantibbva.com.tr/"
+  },
+  {
+   "brand": "Garanti BBVA",
+   "kind": "icon",
+   "phash": "b94db368c39438f2",
+   "colours": [],
+   "source": "https://www.garantibbva.com.tr/"
+  },
+  {
+   "brand": "Gelir İdaresi",
+   "kind": "icon",
+   "phash": "e9a6e6739a0d91e0",
+   "colours": [],
+   "source": "https://dijital.gib.gov.tr/"
+  },
+  {
+   "brand": "Gelir İdaresi",
+   "kind": "icon",
+   "phash": "b9ccfc878341466e",
+   "colours": [],
+   "source": "https://dijital.gib.gov.tr/"
+  },
+  {
+   "brand": "Getir",
+   "kind": "icon",
+   "phash": "8e4cb1b994639ae6",
+   "colours": [],
+   "source": "https://www.getir.com/"
+  },
+  {
+   "brand": "Google",
+   "kind": "icon",
+   "phash": "acb4b14bc7949c96",
+   "colours": [],
+   "source": "https://accounts.google.com/signin"
+  },
+  {
+   "brand": "Halkbank",
+   "kind": "icon",
+   "phash": "af92dd44d3997224",
+   "colours": [],
+   "source": "https://www.halkbank.com.tr/"
+  },
+  {
+   "brand": "Halkbank",
+   "kind": "icon",
+   "phash": "af30dd8cd331638a",
+   "colours": [],
+   "source": "https://www.halkbank.com.tr/"
+  },
+  {
+   "brand": "Halkbank",
+   "kind": "icon",
+   "phash": "fb98886686996799",
+   "colours": [],
+   "source": "https://www.halkbank.com.tr/"
+  },
+  {
+   "brand": "Hepsiburada",
+   "kind": "icon",
+   "phash": "d0612f94afd2d869",
+   "colours": [],
+   "source": "https://www.hepsiburada.com/uyelik/giris"
+  },
+  {
+   "brand": "Instagram",
+   "kind": "icon",
+   "phash": "d03eaa2f2b7c3c30",
+   "colours": [],
+   "source": "https://www.instagram.com/accounts/login/"
+  },
+  {
+   "brand": "Instagram",
+   "kind": "icon",
+   "phash": "d03eaa2f2b7c3832",
+   "colours": [],
+   "source": "https://www.instagram.com/accounts/login/"
+  },
+  {
+   "brand": "Instagram",
+   "kind": "icon",
+   "phash": "d03eaa2f6b7c3830",
+   "colours": [],
+   "source": "https://www.instagram.com/accounts/login/"
+  },
+  {
+   "brand": "Kraken",
+   "kind": "icon",
+   "phash": "ca8b3f30aacbac2c",
+   "colours": [],
+   "source": "https://www.kraken.com/sign-in"
+  },
+  {
+   "brand": "Kraken",
+   "kind": "icon",
+   "phash": "ca8f3e30ea8bac2c",
+   "colours": [],
+   "source": "https://www.kraken.com/sign-in"
+  },
+  {
+   "brand": "Kraken",
+   "kind": "icon",
+   "phash": "ca8b3f30ea8bac2c",
+   "colours": [],
+   "source": "https://www.kraken.com/sign-in"
+  },
+  {
+   "brand": "Kuveyt Türk",
+   "kind": "icon",
+   "phash": "e639f2921c1de499",
+   "colours": [],
+   "source": "https://www.kuveytturk.com.tr/"
+  },
+  {
+   "brand": "Kuveyt Türk",
+   "kind": "icon",
+   "phash": "e6399a86396cb386",
+   "colours": [],
+   "source": "https://www.kuveytturk.com.tr/"
+  },
+  {
+   "brand": "MNG Kargo",
+   "kind": "icon",
+   "phash": "f9e9861669e93614",
+   "colours": [],
+   "source": "https://www.mngkargo.com.tr/"
+  },
+  {
+   "brand": "Meta",
+   "kind": "icon",
+   "phash": "cc33b467e56c9093",
+   "colours": [],
+   "source": "https://www.facebook.com/login/"
+  },
+  {
+   "brand": "Meta",
+   "kind": "icon",
+   "phash": "8c33f467e56c9093",
+   "colours": [],
+   "source": "https://www.facebook.com/login/"
+  },
+  {
+   "brand": "Microsoft",
+   "kind": "icon",
+   "phash": "ea35b6e4c8c9cb81",
+   "colours": [],
+   "source": "https://www.office.com/"
+  },
+  {
+   "brand": "Microsoft",
+   "kind": "icon",
+   "phash": "e1638e989b6464cf",
+   "colours": [],
+   "source": "https://www.office.com/"
+  },
+  {
+   "brand": "Netflix",
+   "kind": "icon",
+   "phash": "ac39c96ccc6cca39",
+   "colours": [],
+   "source": "https://www.netflix.com/login"
+  },
+  {
+   "brand": "Netflix",
+   "kind": "icon",
+   "phash": "e839c86ccc6cce39",
+   "colours": [],
+   "source": "https://www.netflix.com/login"
+  },
+  {
+   "brand": "Papara",
+   "kind": "icon",
+   "phash": "b867c792cd993066",
+   "colours": [],
+   "source": "https://www.papara.com/"
+  },
+  {
+   "brand": "PayPal",
+   "kind": "icon",
+   "phash": "b861879ece939cc1",
+   "colours": [],
+   "source": "https://www.paypal.com/signin"
+  },
+  {
+   "brand": "QNB",
+   "kind": "icon",
+   "phash": "dc68cb8a3d2d6487",
+   "colours": [],
+   "source": "https://www.enpara.com/"
+  },
+  {
+   "brand": "QNB",
+   "kind": "icon",
+   "phash": "ab6cb2198991e39e",
+   "colours": [],
+   "source": "https://www.qnb.com.tr/"
+  },
+  {
+   "brand": "QNB",
+   "kind": "icon",
+   "phash": "c79cb37388c4ada4",
+   "colours": [],
+   "source": "https://www.qnb.com.tr/"
+  },
+  {
+   "brand": "SGK",
+   "kind": "icon",
+   "phash": "af97d8c866610f26",
+   "colours": [],
+   "source": "https://www.sgk.gov.tr/"
+  },
+  {
+   "brand": "Slack",
+   "kind": "icon",
+   "phash": "b94ce0b3ce701f0d",
+   "colours": [],
+   "source": "https://slack.com/signin"
+  },
+  {
+   "brand": "Spotify",
+   "kind": "icon",
+   "phash": "abc4e83a94b5c3ca",
+   "colours": [],
+   "source": "https://accounts.spotify.com/tr/login"
+  },
+  {
+   "brand": "Steam",
+   "kind": "icon",
+   "phash": "fa3aa3e8d405c1d9",
+   "colours": [],
+   "source": "https://store.steampowered.com/login/"
+  },
+  {
+   "brand": "Steam",
+   "kind": "icon",
+   "phash": "884b62357b663f58",
+   "colours": [],
+   "source": "https://store.steampowered.com/login/"
+  },
+  {
+   "brand": "Sürat Kargo",
+   "kind": "icon",
+   "phash": "bc6cc3daf0474c58",
+   "colours": [],
+   "source": "https://www.suratkargo.com.tr/"
+  },
+  {
+   "brand": "Sürat Kargo",
+   "kind": "icon",
+   "phash": "ce2786b4ad8a1d5a",
+   "colours": [],
+   "source": "https://www.suratkargo.com.tr/"
+  },
+  {
+   "brand": "TEB",
+   "kind": "icon",
+   "phash": "c196b8786fc9661c",
+   "colours": [],
+   "source": "https://www.teb.com.tr/"
+  },
+  {
+   "brand": "TEB",
+   "kind": "icon",
+   "phash": "b1b1ce86926bcc4e",
+   "colours": [],
+   "source": "https://www.teb.com.tr/"
+  },
+  {
+   "brand": "TEB",
+   "kind": "icon",
+   "phash": "bf9fc060853b71b0",
+   "colours": [],
+   "source": "https://www.teb.com.tr/"
+  },
+  {
+   "brand": "TEB",
+   "kind": "icon",
+   "phash": "bcc69b6398473619",
+   "colours": [],
+   "source": "https://www.teb.com.tr/"
+  },
+  {
+   "brand": "Turkcell",
+   "kind": "icon",
+   "phash": "ee1ca35fb160c4c9",
+   "colours": [],
+   "source": "https://www.turkcell.com.tr/"
+  },
+  {
+   "brand": "Turkcell",
+   "kind": "icon",
+   "phash": "ee1ca15fb0e0c6c9",
+   "colours": [],
+   "source": "https://www.turkcell.com.tr/"
+  },
+  {
+   "brand": "Turkcell",
+   "kind": "icon",
+   "phash": "c7323acdcbb23a0c",
+   "colours": [],
+   "source": "https://www.turkcell.com.tr/"
+  },
+  {
+   "brand": "Türk Telekom",
+   "kind": "icon",
+   "phash": "f0c2d6784ca7a738",
+   "colours": [],
+   "source": "https://www.turktelekom.com.tr/"
+  },
+  {
+   "brand": "VakıfBank",
+   "kind": "icon",
+   "phash": "ea5f9522c48c51d7",
+   "colours": [],
+   "source": "https://www.vakifbank.com.tr/"
+  },
+  {
+   "brand": "Vodafone",
+   "kind": "icon",
+   "phash": "cfcdb818b1338366",
+   "colours": [],
+   "source": "https://www.vodafone.com.tr/"
+  },
+  {
+   "brand": "X / Twitter",
+   "kind": "icon",
+   "phash": "c3ce30b24c39d3ce",
+   "colours": [],
+   "source": "https://twitter.com/i/flow/login"
+  },
+  {
+   "brand": "X / Twitter",
+   "kind": "icon",
+   "phash": "d24e30b32d394b9e",
+   "colours": [],
+   "source": "https://twitter.com/i/flow/login"
+  },
+  {
+   "brand": "Yahoo",
+   "kind": "icon",
+   "phash": "e266cd9993338e92",
+   "colours": [],
+   "source": "https://login.yahoo.com/"
+  },
+  {
+   "brand": "Yahoo",
+   "kind": "icon",
+   "phash": "d5853bd2848d3bd2",
+   "colours": [],
+   "source": "https://login.yahoo.com/"
+  },
+  {
+   "brand": "Yapı Kredi",
+   "kind": "icon",
+   "phash": "eb3994c63b236c1c",
+   "colours": [],
+   "source": "https://www.yapikredi.com.tr/"
+  },
+  {
+   "brand": "Yapı Kredi",
+   "kind": "icon",
+   "phash": "d5f76ac895989033",
+   "colours": [],
+   "source": "https://www.yapikredi.com.tr/"
+  },
+  {
+   "brand": "Yapı Kredi",
+   "kind": "icon",
+   "phash": "ec6a2ba53a42ea99",
+   "colours": [],
+   "source": "https://www.yapikredi.com.tr/"
+  },
+  {
+   "brand": "Yurtiçi Kargo",
+   "kind": "icon",
+   "phash": "bee6c018f9160f0f",
+   "colours": [],
+   "source": "https://www.yurticikargo.com/"
+  },
+  {
+   "brand": "Yurtiçi Kargo",
+   "kind": "icon",
+   "phash": "a3cd9f22ac71c319",
+   "colours": [],
+   "source": "https://www.yurticikargo.com/"
+  },
+  {
+   "brand": "Ziraat Bankası",
+   "kind": "icon",
+   "phash": "b4cb938e9364c33c",
+   "colours": [],
+   "source": "https://www.ziraatbank.com.tr/tr"
+  },
+  {
+   "brand": "Ziraat Bankası",
+   "kind": "icon",
+   "phash": "c73f9791036e8a46",
+   "colours": [],
+   "source": "https://www.ziraatbank.com.tr/tr"
+  },
+  {
+   "brand": "Ziraat Bankası",
+   "kind": "icon",
+   "phash": "81d4c5e7a72f5819",
+   "colours": [],
+   "source": "https://www.ziraatbank.com.tr/tr"
+  },
+  {
+   "brand": "Ziraat Bankası",
+   "kind": "icon",
+   "phash": "fb8c8d1b85574287",
+   "colours": [],
+   "source": "https://www.ziraatbank.com.tr/tr"
+  },
+  {
+   "brand": "Zoom",
+   "kind": "icon",
+   "phash": "ab95fe40e19fc068",
+   "colours": [],
+   "source": "https://zoom.us/signin"
+  },
+  {
+   "brand": "Zoom",
+   "kind": "icon",
+   "phash": "ab95fe48e19bc068",
+   "colours": [],
+   "source": "https://zoom.us/signin"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "b8cfc720cf87309c",
+   "colours": [],
+   "source": "https://giris.turkiye.gov.tr/Giris/gir"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "8702f98fda70748d",
+   "colours": [],
+   "source": "https://giris.turkiye.gov.tr/Giris/gir"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "87aaf855078ef870",
+   "colours": [],
+   "source": "https://giris.turkiye.gov.tr/Giris/gir"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "e28480e27d7e7f81",
+   "colours": [],
+   "source": "https://giris.turkiye.gov.tr/Giris/gir"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "cf6db432b098c665",
+   "colours": [],
+   "source": "https://www.turkiye.gov.tr/"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "e866bc9ca52642de",
+   "colours": [],
+   "source": "https://www.turkiye.gov.tr/"
+  },
+  {
+   "brand": "e-Devlet",
+   "kind": "icon",
+   "phash": "aebb4b3a509e1427",
+   "colours": [],
+   "source": "https://www.turkiye.gov.tr/"
+  },
+  {
+   "brand": "eBay",
+   "kind": "icon",
+   "phash": "bbc4e4e4e2333233",
+   "colours": [],
+   "source": "https://www.ebay.com/signin/"
+  },
+  {
+   "brand": "ininal",
+   "kind": "icon",
+   "phash": "d1c12e2ed12e2e3e",
+   "colours": [],
+   "source": "https://www.ininal.com/"
+  },
+  {
+   "brand": "ininal",
+   "kind": "icon",
+   "phash": "e8398787d2c693c3",
+   "colours": [],
+   "source": "https://www.ininal.com/"
+  },
+  {
+   "brand": "ininal",
+   "kind": "icon",
+   "phash": "ba81c57a69953ee0",
+   "colours": [],
+   "source": "https://www.ininal.com/"
+  },
+  {
+   "brand": "ininal",
+   "kind": "icon",
+   "phash": "bf06c1d92e0e6935",
+   "colours": [],
+   "source": "https://www.ininal.com/"
+  },
+  {
+   "brand": "n11",
+   "kind": "icon",
+   "phash": "ef9cf06386919233",
+   "colours": [],
+   "source": "https://www.n11.com/giris-yap"
+  },
+  {
+   "brand": "İş Bankası",
+   "kind": "icon",
+   "phash": "cc6c719364e63399",
+   "colours": [],
+   "source": "https://www.isbank.com.tr/"
+  },
+  {
+   "brand": "İş Bankası",
+   "kind": "icon",
+   "phash": "99cd6d32384e6533",
+   "colours": [],
+   "source": "https://www.isbank.com.tr/"
+  }
+ ]
+}

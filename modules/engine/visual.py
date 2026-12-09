@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -194,14 +195,15 @@ def page_icons(page: Page, fetch: Callable[[str], bytes | None] | None = None) -
 
 def screenshot(url: str, profile: str = 'desktop') -> bytes | None:
     """A viewport PNG through the guarded render subprocess (no forms, downloads or websockets)."""
+    token = uuid.uuid4().hex   # the renderer accepts only a 32-character alphanumeric identity
     with tempfile.TemporaryDirectory(prefix='panoptes-shot-') as tmp:
         try:
-            process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, 'shot', '[]', profile],
+            process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, token, '[]', profile],
                                      capture_output=True, text=True, timeout=45, env={**os.environ, 'CRAWLER_DATA_DIR': tmp})
             result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
         except (subprocess.TimeoutExpired, ValueError, OSError):
             return None
-        path = Path(tmp) / 'shot.png'
+        path = Path(tmp) / f'{token}.png'
         return path.read_bytes() if result.get('screenshot') and path.exists() else None
 
 

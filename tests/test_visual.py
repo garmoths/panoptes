@@ -257,3 +257,18 @@ def test_cli_commands(command, monkeypatch, capsys):
     assert cli.main([command]) == 0
     out = capsys.readouterr().out
     assert ('"refs": 3' in out) if command == 'brand-refs' else ('2 örneğe' in out)
+
+
+def test_screenshot_passes_the_renderer_a_valid_identity(monkeypatch):
+    from types import SimpleNamespace
+    seen = {}
+
+    def fake_run(argv, **kw):
+        token = argv[4]
+        seen['token'] = token
+        from pathlib import Path
+        Path(kw['env']['CRAWLER_DATA_DIR'], token + '.png').write_bytes(png(login_page()))
+        return SimpleNamespace(returncode=0, stdout=json.dumps({'screenshot': token + '.png'}))
+    monkeypatch.setattr(visual.subprocess, 'run', fake_run)
+    data = visual.screenshot('https://kit.top/', 'mobile_tr')
+    assert data and seen['token'].isalnum() and len(seen['token']) == 32
