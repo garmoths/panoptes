@@ -24,6 +24,7 @@ from app.routers.auth import router as auth_router
 from app.routers.reports import router as reports_router
 from app.routers.workspace import router as workspace_router
 from modules import honeypot_router
+from modules.dataset.router import router as dataset_router
 from modules.engine.router import router as engine_router
 from modules.honeypot.ioc_api import router as honeypot_ioc_router
 
@@ -40,6 +41,7 @@ ROUTERS = [
     (auth_router, "/api/v2/auth"),
     (reports_router, "/api/v2/reports"),
     (admin_router, "/api/v2/admin"),
+    (dataset_router, "/api/v2/dataset"),
     (workspace_router, "/api/v2"),
     (discovery_router, ""),
 ]

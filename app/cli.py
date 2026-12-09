@@ -7,6 +7,10 @@ dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
 dataset-stats    Daily intake, sources, hard-negative share and evaluation history of the dataset.
 dataset-eval     Score the engine on the dataset (feeds off), record it, list misses.
 dataset-kits     Rebuild the phishing-kit fingerprint index the engine matches pages against.
+dataset-propose  Fit weights now; write a proposal under data/dataset/proposals/ if they are better.
+dataset-apply-proposal  Apply a reviewed proposal file.
+dataset-prune    Delete the oldest samples until the dataset fits DATASET_MAX_MB.
+dataset-readme   Rewrite README's Accuracy table from the last evaluation.
 dataset-train    Learn per-signal weights from the dataset; --apply writes them for the engine.
 """
 import argparse
@@ -48,6 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument('--days', type=int, default=30, help='days of daily intake to show')
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
     commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
+    commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
+    ap = commands.add_parser('dataset-apply-proposal', help='apply a reviewed weight proposal (data/dataset/proposals/...json)')
+    ap.add_argument('path')
+    commands.add_parser('dataset-prune', help='delete the oldest samples until the dataset fits DATASET_MAX_MB')
+    rd = commands.add_parser('dataset-readme', help='rewrite the README Accuracy table from the last evaluation')
+    rd.add_argument('--path', default='README.md')
     tr = commands.add_parser('dataset-train', help='learn per-signal weights from the dataset')
     tr.add_argument('--apply', action='store_true', help='write the weights if they beat the current ones on held-out data')
     tr.add_argument('--force', action='store_true', help='with --apply: write them even if they do not')
@@ -69,6 +79,33 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-kits':
         from modules.dataset import kits
         sys.stdout.write(json.dumps(kits.build_and_save(), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'dataset-propose':
+        from modules.dataset import loop
+        path = loop.weekly_proposal()
+        sys.stdout.write(f'Öneri yazıldı: {path}\n' if path else 'Daha iyi puan bulunamadı; öneri yazılmadı.\n')
+    elif args.command == 'dataset-apply-proposal':
+        from pathlib import Path
+
+        from modules.dataset import loop
+        weights = loop.apply_proposal(Path(args.path))
+        sys.stdout.write(f'{len(weights)} sinyalin puanı uygulandı; motor hemen kullanır.\n')
+    elif args.command == 'dataset-prune':
+        from app.config import get_settings
+        from modules.dataset import loop
+        from modules.dataset.store import Store
+        sys.stdout.write(json.dumps(loop.prune(Store(), get_settings().dataset_max_mb * 1024 * 1024), indent=2) + '\n')
+    elif args.command == 'dataset-readme':
+        from pathlib import Path
+
+        from modules.dataset import loop
+        from modules.dataset.store import Store
+        last = Store().history(1)
+        if not last:
+            sys.stdout.write('Henüz ölçüm yok: önce dataset-eval çalıştır.\n')
+            return 1
+        ok = loop.update_readme(Path(args.path), last[0])
+        sys.stdout.write('README güncellendi.\n' if ok else 'README içinde accuracy işaretleri bulunamadı.\n')
+        return 0 if ok else 1
     elif args.command == 'dataset-train':
         from modules.dataset import train
         proposal = train.propose()

@@ -114,6 +114,11 @@ class Store:
             if s.alive or not alive_only:
                 yield s
 
+    def remove(self, url: str) -> None:
+        """Forget one sample's index row (its files are the caller's to delete)."""
+        with self._db() as db:
+            db.execute('DELETE FROM samples WHERE url_hash = ?', (url_hash(url),))
+
     def record_run(self, at: str, result_json: str) -> None:
         with self._db() as db:
             db.execute('INSERT OR REPLACE INTO runs VALUES (?, ?)', (at, result_json))

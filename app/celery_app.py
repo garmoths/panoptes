@@ -68,6 +68,7 @@ celery_app.conf.update(
         'outbox-delivery': {'task': 'app.workflow_tasks.deliver_outbox', 'schedule': 30.0},
         'watchlist-check': {'task': 'app.workflow_tasks.check_watchlist', 'schedule': 3600.0},
         'dataset-collect-daily': {'task': 'modules.dataset.tasks.collect_daily', 'schedule': crontab(minute=40, hour='4,16')},
+        'dataset-propose-weekly': {'task': 'modules.dataset.tasks.propose_weekly', 'schedule': crontab(minute=30, hour=5, day_of_week=1)},
         'purge-expired-credentials': {'task': 'app.workflow_tasks.purge_expired_credentials', 'schedule': crontab(minute=15, hour=3)},
 
     },

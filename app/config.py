@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     # USOM (Siber Güvenlik Başkanlığı) as a local-only phishing source. Off by default: its terms
     # forbid reproducing or redistributing the list without written permission. See modules/dataset/sources.py.
     dataset_usom: bool = False
+    # Learning loop: drift alarms and weekly weight proposals go to this address (needs SMTP_*).
+    dataset_alert_email: str = ''
+    # Retention: HTML + screenshots of the dataset stay under this many MB; oldest samples go first.
+    dataset_max_mb: int = Field(5000, ge=50)
 
     @field_validator('*', mode='before')
     @classmethod

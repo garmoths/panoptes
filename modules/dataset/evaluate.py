@@ -88,8 +88,12 @@ def report(rows: list[Scored]) -> dict:
     by_source: dict[str, list[Scored]] = {}
     for r in rows:
         by_source.setdefault(r.sample.source, []).append(r)
+    by_day: dict[str, list[Scored]] = {}
+    for r in rows:
+        by_day.setdefault(r.sample.captured_at[:10], []).append(r)
     return {'tune': rates([r for r in rows if not r.held_out]), 'held_out': rates([r for r in rows if r.held_out]),
-            'all': rates(rows), 'by_source': {src: rates(rs) for src, rs in sorted(by_source.items())}}
+            'all': rates(rows), 'by_source': {src: rates(rs) for src, rs in sorted(by_source.items())},
+            'by_day': {day: rates(rs) for day, rs in sorted(by_day.items())[-30:]}}
 
 
 def misses(rows: list[Scored], limit: int = 20) -> dict[str, list[dict]]:
@@ -117,6 +121,8 @@ def run(store: Store | None = None, *, record: bool = True) -> dict:
     result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),
               'takedowns_skipped': sum(1 for s in store.load() if s.label == 1 and is_takedown(s)), **report(rows),
               'kits': {'learned_from': 'tune', 'kits': len(kit_index.kits), 'held_out': kits.coverage(held, kit_index).as_dict()}}
+    from .loop import drift
+    result['drift'] = drift(result, store.history(60))
     if record:
         store.record_run(result['at'], json.dumps(result))
     return {**result, **misses(rows)}

@@ -17,6 +17,7 @@ ADMIN_ONLY = [
     ('get', '/api/v2/admin/feedback', None),
     ('get', '/api/v2/admin/users', None),
     ('get', '/api/v2/system/operations', None),
+    ('get', '/api/v2/dataset/stats', None),
 ]
 
 

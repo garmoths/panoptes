@@ -1,8 +1,9 @@
-"""Daily dataset collection (beat schedule in app/celery_app.py)."""
+"""Dataset jobs (beat schedule in app/celery_app.py): collection twice a day, a weekly proposal."""
 from app.celery_app import celery_app
 from app.config import get_settings
 
-from . import collect, evaluate
+from . import collect, evaluate, loop
+from .store import Store
 
 
 @celery_app.task(name='modules.dataset.tasks.collect_daily', ignore_result=True, time_limit=3600, soft_time_limit=3300)
@@ -11,6 +12,17 @@ def collect_daily() -> dict[str, int] | None:
     if not s.dataset_enabled:
         return None
     result = collect.run(s.dataset_phish_per_run, s.dataset_legit_per_run, screenshots=s.dataset_screenshots)
-    # Measure the engine on the grown set every day; training stays a reviewed, manual step.
-    evaluate.run(record=True)
+    # Measure the engine on the grown set every run and raise the alarm if it got clearly worse;
+    # training stays a reviewed, manual step.
+    loop.check_drift(evaluate.run(record=True))
+    loop.prune(Store(), s.dataset_max_mb * 1024 * 1024)
     return result
+
+
+@celery_app.task(name='modules.dataset.tasks.propose_weekly', ignore_result=True, time_limit=3600, soft_time_limit=3300)
+def propose_weekly() -> str | None:
+    """Fit new weights; write a proposal for a human to review (never applied automatically)."""
+    if not get_settings().dataset_enabled:
+        return None
+    path = loop.weekly_proposal()
+    return str(path) if path else None
