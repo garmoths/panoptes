@@ -371,3 +371,26 @@ def test_cli_visual_learn_and_measure(flag, expected, monkeypatch, capsys):
     monkeypatch.setattr(dataset_visual, 'measure', lambda store: {'coverage': 0.5})
     assert cli.main(['dataset-visual', flag]) == 0
     assert expected in capsys.readouterr().out
+
+
+def test_missing_shots_retakes_only_fresh_live_samples(tmp_path):
+    from datetime import UTC, datetime
+    store = Store(tmp_path / 'ds')
+    html = '<p>' + 'x' * 300 + '</p>'
+    fresh = Sample('https://fresh-kit.top/', 1, 'openphish', '2026-12-09T20:00:00+00:00', 200, 'https://fresh-kit.top/', html,
+                   visual=visual.VisualInfo().to_dict())
+    old = Sample('https://old-kit.top/', 1, 'openphish', '2026-12-01T00:00:00+00:00', 200, 'https://old-kit.top/', html)
+    for s in (fresh, old):
+        store.add(s)
+    shot = []
+
+    def shoot(st, key, url, profile):
+        shot.append(url)
+        st.shot_path(key).write_bytes(png(login_page()))
+        return True
+    now = datetime(2026, 12, 9, 23, tzinfo=UTC)
+    assert collect.missing_shots(store, now=now, shoot=shoot) == 1 and shot == ['https://fresh-kit.top/']
+    got = {s.url: s for s in store.load()}
+    assert got['https://fresh-kit.top/'].screenshot and got['https://fresh-kit.top/'].visual['shot'] is not None
+    assert not got['https://old-kit.top/'].screenshot, 'its page may be a takedown notice by now'
+    assert collect.missing_shots(store, now=now, shoot=shoot) == 0, 'done once'

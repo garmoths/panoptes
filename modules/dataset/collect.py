@@ -12,8 +12,9 @@ import random
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from modules.engine import visual
 from modules.engine.cloaking import asks_secrets
@@ -89,6 +90,30 @@ def shot_hash(store: Store, s: Sample) -> None:
     info = visual.VisualInfo.from_dict(s.visual)
     info.shot = h
     s.visual = info.to_dict()
+
+
+#: A page shot later than this after capture may show a takedown notice instead of what was labelled.
+SHOT_MAX_AGE_HOURS = 24
+
+
+def missing_shots(store: Store, *, now: datetime | None = None, shoot: Callable[..., bool] | None = None) -> int:
+    """Screenshots for fresh live samples whose capture-time shot failed (the renderer can be
+    unavailable for a run). Older samples are left alone: their page may have changed since."""
+    now = now or datetime.now(UTC)
+    shoot = shoot or screenshot
+    todo = [s for s in store.load() if not s.screenshot and s.alive
+            and now - datetime.fromisoformat(s.captured_at) <= timedelta(hours=SHOT_MAX_AGE_HOURS)]
+    done = 0
+    with ThreadPoolExecutor(3) as pool:
+        for s, ok in zip(todo, pool.map(lambda s: shoot(store, s.key, *shot_target(s)), todo), strict=True):
+            if not ok:
+                continue
+            store.set_screenshot(s.url)
+            if s.visual is not None:
+                shot_hash(store, s)
+                store.set_visual(s.url, s.visual)
+            done += 1
+    return done
 
 
 #: No source may fill more than this share of a run while others still have candidates.

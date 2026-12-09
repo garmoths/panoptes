@@ -148,6 +148,10 @@ class Store:
         with self._db() as db:
             db.execute('UPDATE samples SET network = ? WHERE url_hash = ?', (json.dumps(network), url_hash(url)))
 
+    def set_screenshot(self, url: str) -> None:
+        with self._db() as db:
+            db.execute('UPDATE samples SET screenshot = 1 WHERE url_hash = ?', (url_hash(url),))
+
     def set_visual(self, url: str, visual: dict) -> None:
         with self._db() as db:
             db.execute('UPDATE samples SET visual = ? WHERE url_hash = ?', (json.dumps(visual), url_hash(url)))

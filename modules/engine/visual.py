@@ -43,6 +43,7 @@ from .signals import Signal, Target
 
 logger = logging.getLogger(__name__)
 
+IMAGE_TIMEOUT = 3         # seconds per icon; icons are fetched in parallel, beside RDAP
 REFS_FILE = Path(__file__).parent / 'data' / 'brand_visuals.json'
 #: Clone looks learned from the dataset (``dataset-visual --learn``): the same brand-imitating
 #: screenshot or icon on two or more unrelated phishing domains. Local only, like kits.json.
@@ -178,7 +179,7 @@ def image_urls(page: Page) -> list[str]:
 
 def fetch_image(url: str) -> bytes | None:
     try:
-        r = safe_get(url, headers=HEADERS, timeout=4)
+        r = safe_get(url, headers=HEADERS, timeout=IMAGE_TIMEOUT)
     except Exception:
         return None
     body = getattr(r, 'content', b'') or b''

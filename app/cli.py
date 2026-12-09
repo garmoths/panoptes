@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
     vis = commands.add_parser('dataset-visual', help='hash icons and stored screenshots of older samples')
     vis.add_argument('--measure', action='store_true', help='report visual_brand coverage on impersonating phishing samples')
+    vis.add_argument('--shots', action='store_true', help='retake failed screenshots of samples captured in the last 24 h')
     vis.add_argument('--learn', action='store_true', help='learn clone looks (screenshots/icons on 2+ phishing domains)')
     ap = commands.add_parser('dataset-apply-proposal', help='apply a reviewed weight proposal (data/dataset/proposals/...json)')
     ap.add_argument('path')
@@ -108,7 +109,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-visual':
         from modules.dataset import visual
         from modules.dataset.store import Store
-        if args.learn:
+        if args.shots:
+            from modules.dataset.collect import missing_shots
+            sys.stdout.write(f'{missing_shots(Store())} örneğin eksik ekran görüntüsü alındı.\n')
+        elif args.learn:
             sys.stdout.write(json.dumps(visual.build_learned(Store()), indent=2, ensure_ascii=False) + '\n')
         elif args.measure:
             sys.stdout.write(json.dumps(visual.measure(Store()), indent=2, ensure_ascii=False) + '\n')

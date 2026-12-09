@@ -40,8 +40,8 @@ Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signa
 - **Domain age** from RDAP, no WHOIS key needed.
 - **Phishing kits**: DOM, asset, form and exfiltration fingerprints shared by many phishing sites and never seen on a legitimate one (`dataset-kits`).
 - **Cloaking**: a second fetch as a Turkish iPhone; a page that hides its login form from desktop visitors is judged on what the victim sees.
-- **Infrastructure**: first TLS certificate (Certificate Transparency), bulk certificates, hosting networks and DNS providers that serve phishing far more often than real sites, free/dynamic DNS, fast-flux TTLs.
-- **Visual brand match**: the page's favicon and logo (and, with `VISUAL_SCREENSHOTS=true`, its screenshot) compared with perceptual hashes of real login pages (`brand-refs`). Only hashes are stored, never brand images.
+- **Infrastructure**: first TLS certificate (Certificate Transparency), bulk certificates, hosting networks and DNS providers that serve phishing far more often than real sites, free/dynamic DNS. A brand on its own network is never counted against it.
+- **Visual brand match**: the page's favicon and logo (and, with `VISUAL_SCREENSHOTS=true`, its screenshot) compared with perceptual hashes of real login pages (`brand-refs`) and of clone looks seen on two or more unrelated phishing domains (`dataset-visual --learn`). Only hashes are stored, never brand images. The icon lookup runs beside RDAP with a 3 s per-image timeout; on 30 live pages it took 1.7 s at the median and 3.2 s at the 90th percentile. `dataset-visual --measure` reports how many brand-impersonating samples it catches on the held-out half.
 - **Optional learned model** (`dataset-train --model`): gradient-boosted one-feature trees on top of the rules. It is additive, so every decision names the three features that pushed hardest, and it never runs on trusted domains. Without the model file the engine is rules only.
 - **Message wording** for SMS and e-mail: cargo, penalty and reward scenarios, urgency, requests for passwords or codes.
 
