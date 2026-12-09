@@ -189,3 +189,13 @@ def test_styled_or_mixed_script_login_titles_are_caught(title):
     t = parse('https://example-shop.com/')
     html = f'<html><head><title>{title}</title></head><body>' + 'x' * 400 + '</body></html>'
     assert 'homoglyph_title' in {s.code for s in page_signals(t, Page(t.url, 200, html))}
+
+
+def test_a_brand_on_its_own_domain_is_never_brand_abuse_even_without_the_trusted_list():
+    # Hard-negative evaluation (trust=False) and official domains missing from the trusted list.
+    from modules.engine.url_signals import url_signals
+    for url in ('https://accounts.google.com/signin', 'https://sube.garantibbva.com.tr/isube/login', 'https://www.netflix.com/login'):
+        codes = {s.code for s in url_signals(parse(url), trust=False)}
+        assert not codes & {'brand_in_host', 'brand_in_path', 'lookalike', 'lure_words'}, (url, codes)
+    codes = {s.code for s in url_signals(parse('https://garanti-giris.top/login'), trust=False)}
+    assert 'brand_in_host' in codes and 'lure_words' in codes

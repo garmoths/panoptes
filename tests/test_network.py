@@ -264,18 +264,18 @@ def test_network_info_combines_parts_and_survives_failures(host, monkeypatch, tm
 # ── DNS signals ──────────────────────────────────────────────────────
 
 def test_ns_provider_is_the_registrable_domain_of_the_name_server():
-    assert net.ns_provider('ns1.cloudflare.com.') == 'cloudflare.com'
-    assert net.ns_provider('NS2.AFRAID.ORG') == 'afraid.org'
-    assert net.ns_provider('ns-12.awsdns-01.co.uk') == 'awsdns-01.co.uk'
+    assert net.ns_provider('ns1.cloudflare.com.') == 'cloudflare'
+    assert net.ns_provider('NS2.AFRAID.ORG') == 'afraid'
+    assert net.ns_provider('ns-12.awsdns-01.co.uk') == net.ns_provider('ns-9.awsdns-59.org') == 'awsdns'
+    assert net.ns_provider('ns1.vercel-dns-3.com') == 'vercel-dns'
     assert net.ns_provider('') == ''
 
 
-def test_free_dynamic_dns_and_fast_flux_ttl_are_signals():
+def test_free_dynamic_dns_is_a_signal_and_short_ttl_is_not():
     info = net.NetInfo(ns=['ns1.afraid.org', 'ns2.afraid.org'], ttl=30)
     codes = {s.code: s for s in net.network_signals(info, now=NOW)}
-    assert set(codes) == {'free_dns', 'short_ttl'}
-    assert 'afraid.org' in codes['free_dns'].reason and '30 sn' in codes['short_ttl'].reason
-    assert all(s.group == 'age' for s in codes.values())
+    assert set(codes) == {'free_dns'}, 'short TTLs mark CDNs more than phishing (measured): distribution only'
+    assert 'afraid' in codes['free_dns'].reason and codes['free_dns'].group == 'age'
 
 
 def test_common_dns_setups_stay_quiet():
@@ -286,7 +286,7 @@ def test_common_dns_setups_stay_quiet():
 
 
 def test_learned_risky_dns_provider_is_a_signal_but_free_dns_wins():
-    with net.using_risky({}, {'cheapns.top': {'name': 'cheapns.top'}}):
+    with net.using_risky({}, {'cheapns': {'name': 'cheapns'}}):
         assert [s.code for s in net.network_signals(net.NetInfo(ns=['a.cheapns.top']), now=NOW)] == ['risky_dns']
         both = net.NetInfo(ns=['a.cheapns.top', 'ns1.duckdns.org'])
         assert [s.code for s in net.network_signals(both, now=NOW)] == ['free_dns']
@@ -295,8 +295,8 @@ def test_learned_risky_dns_provider_is_a_signal_but_free_dns_wins():
 
 def test_risky_dns_file_is_read_with_the_asns(tmp_path):
     path = tmp_path / 'risky.json'
-    path.write_text(json.dumps({'asns': {'64500': {}}, 'ns': {'cheapns.top': {}}}))
-    assert set(net.risky_asns(path)) == {'64500'} and set(net.risky_ns(path)) == {'cheapns.top'}
+    path.write_text(json.dumps({'asns': {'64500': {}}, 'ns': {'cheapns': {}}}))
+    assert set(net.risky_asns(path)) == {'64500'} and set(net.risky_ns(path)) == {'cheapns'}
     old = tmp_path / 'old.json'
     old.write_text(json.dumps({'asns': {'1': {}}}))       # files written before DNS learning
     assert net.risky_ns(old) == {} and set(net.risky_asns(old)) == {'1'}
@@ -307,7 +307,7 @@ def test_risky_dns_providers_are_learned_like_networks():
     samples += [_s(f'https://op{i}-kit.top/', 1, ns=['ns1.cloudflare.com']) for i in range(6, 12)]
     samples += [_s(f'https://s{i}.com/', 0, ns=['ns2.cloudflare.com']) for i in range(4)]
     learned = dataset_network.risky_dns(samples)
-    assert set(learned) == {'cheapns.top'} and learned['cheapns.top']['operators'] == 6
+    assert set(learned) == {'cheapns'} and learned['cheapns']['operators'] == 6
 
 
 def test_build_and_save_writes_dns_providers(tmp_path, monkeypatch):
@@ -316,6 +316,17 @@ def test_build_and_save_writes_dns_providers(tmp_path, monkeypatch):
         store.add(_s(f'https://op{i}-kit.top/', 1, asn=64500, ns=['a.cheapns.top']))
     monkeypatch.setattr(net, 'RISKY_ASN_FILE', tmp_path / 'risky.json')
     out = dataset_network.build_and_save(store)
-    assert set(out['risky_dns']) == {'cheapns.top'} and set(out['risky_networks']) == {'64500'}
-    assert set(net.risky_ns()) == {'cheapns.top'}
-    assert out['top_ns_provider']['phishing'][0] == ('cheapns.top', 6)
+    assert set(out['risky_dns']) == {'cheapns'} and set(out['risky_networks']) == {'64500'}
+    assert set(net.risky_ns()) == {'cheapns'}
+    assert out['top_ns_provider']['phishing'][0] == ('cheapns', 6)
+
+
+
+def test_a_brand_on_its_own_infrastructure_gets_no_learned_signal():
+    info = net.NetInfo(asn=15169, as_name='GOOGLE', ns=['ns1.google.com'])
+    with net.using_risky({'15169': {}}, {'google': {}}):
+        assert net.network_signals(info, now=NOW, t=parse('https://accounts.google.com/')) == []
+        assert {s.code for s in net.network_signals(info, now=NOW, t=parse('https://sites-kit.top/'))} == {'risky_hosting', 'risky_dns'}
+        # A site running its own name servers says nothing about a provider.
+        self_hosted = net.NetInfo(ns=['ns1.google-kit.top'])
+        assert net.network_signals(self_hosted, now=NOW, t=parse('https://google-kit.top/')) == []

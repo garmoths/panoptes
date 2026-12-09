@@ -19,7 +19,7 @@ GROUPS = {
                 'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking', 'ml_model'},
     # Domain age and infrastructure (certificate, hosting network): one 'eye' in the UI.
     'age': {'new_domain', 'young_domain', 'old_domain', 'new_certificate', 'bulk_certificate', 'risky_hosting',
-            'free_dns', 'risky_dns', 'short_ttl'},
+            'free_dns', 'risky_dns'},
 }
 
 

@@ -9,8 +9,8 @@ Phishers make cheap, fast infrastructure choices that a page cannot hide:
   (``python -m app.cli network-update``); networks that host phishing far more often than
   legitimate sites are learned from the dataset (``dataset-network``).
 * **DNS**: name servers and the address record's TTL, from a minimal stub resolver
-  (no extra dependency). Free/dynamic DNS services, providers learned from the dataset and
-  fast-flux TTLs become signals.
+  (no extra dependency). Free/dynamic DNS services and providers learned from the dataset
+  become signals.
 * **Registrar**: from the RDAP answer the age signal already fetches.
 
 Every lookup is cached on disk and silently skipped when a service does not answer, so the
@@ -22,6 +22,7 @@ import ipaddress
 import json
 import logging
 import random
+import re
 import socket
 import struct
 import time
@@ -48,10 +49,12 @@ HIT_TTL = 3 * 86400
 MISS_TTL = 3600
 NEW_CERT_DAYS = 14
 BULK_NAMES = 10
-FAST_FLUX_TTL = 60   # below this the address record is fast-flux territory (AWS load balancers sit at 60)
+# Below this the address record is fast-flux territory. Measured, not a signal: on 2026-12-09 it marked
+# 40% of legitimate pages (CDNs) and 4% of phishing pages, so it stays in the distributions only.
+FAST_FLUX_TTL = 60
 # Free or dynamic DNS services: anyone can point a name at any address in minutes, no payment trail.
-FREE_DNS = ('afraid.org', 'duckdns.org', 'no-ip.com', 'noip.com', 'dynu.com', 'changeip.com', 'ydns.eu',
-            'nsupdate.info', 'dnsexit.com', 'now-dns.com', 'freedns.com', 'dynv6.com', 'dns-dynamic.net')
+FREE_DNS = ('afraid', 'duckdns', 'no-ip', 'noip', 'dynu', 'changeip', 'ydns', 'nsupdate', 'dnsexit', 'now-dns', 'freedns',
+            'dynv6', 'dns-dynamic')
 
 
 @dataclass
@@ -250,8 +253,14 @@ def update_asn_table() -> int:
 
 
 def ns_provider(name: str) -> str:
-    """The organisation behind a name server: ns1.cloudflare.com -> cloudflare.com."""
-    return parse('http://' + name.rstrip('.')).registrable if name else ''
+    """The organisation behind a name server: ns1.cloudflare.com -> cloudflare, ns-1.awsdns-59.org -> awsdns.
+
+    Providers spread customers over numbered shards and TLDs (awsdns-01.com ... awsdns-63.co.uk,
+    vercel-dns-3.com); a shard says nothing, the provider does.
+    """
+    if not name:
+        return ''
+    return re.sub(r'-\d+$', '', parse('http://' + name.rstrip('.')).label)
 
 
 _risky: tuple[float, dict[str, dict[str, dict]]] = (-1.0, {})
@@ -320,9 +329,13 @@ def network_info(t: Target, registrar: str | None = None) -> NetInfo:
     return info
 
 
-def network_signals(info: NetInfo | None, *, now: datetime | None = None) -> list[Signal]:
+def network_signals(info: NetInfo | None, *, now: datetime | None = None, t: Target | None = None) -> list[Signal]:
+    """Infrastructure evidence. With ``t``, a brand on its own domain never gets the learned
+    hosting/DNS signals: Google on Google's network is Google, not abuse of it."""
     if info is None:
         return []
+    from .brands import BRANDS
+    own = t is not None and any(t.registrable in b.domains for b in BRANDS)
     s: list[Signal] = []
     if info.cert_first:
         try:
@@ -334,16 +347,15 @@ def network_signals(info: NetInfo | None, *, now: datetime | None = None) -> lis
             pass
     if info.cert_bulk >= BULK_NAMES:
         s.append(Signal('bulk_certificate', 10, f'Aynı sertifika {info.cert_bulk} farklı alan adını kapsıyor (toplu kayıt kalıbı).'))
-    if info.asn is not None and str(info.asn) in risky_asns():
+    if info.asn is not None and not own and str(info.asn) in risky_asns():
         s.append(Signal('risky_hosting', 10, f'Site, oltalamada sık görülen bir barındırma ağında ({info.as_name or "AS" + str(info.asn)}).'))
     providers = {ns_provider(n) for n in info.ns} - {''}
     free = sorted(p for p in providers if p in FREE_DNS)
     if free:
         s.append(Signal('free_dns', 8, f'Alan adının DNS\'i ücretsiz/dinamik bir serviste ({free[0]}): kimlik bırakmadan dakikalar içinde kurulabiliyor.'))
     else:
-        risky = sorted(p for p in providers if p in risky_ns())
+        own_ns = {t.label} if t is not None else set()
+        risky = [] if own else sorted(p for p in providers - own_ns if p in risky_ns())
         if risky:
             s.append(Signal('risky_dns', 8, f'Alan adının DNS sağlayıcısı ({risky[0]}) oltalama sitelerinde orantısız sık görülüyor.'))
-    if info.ttl is not None and info.ttl < FAST_FLUX_TTL:
-        s.append(Signal('short_ttl', 5, f'Adres kaydının ömrü çok kısa ({info.ttl} sn): adresi sık değişen (fast-flux) altyapılarda görülür.'))
     return s

@@ -50,14 +50,14 @@ The score comes first. A listing in a public feed (or a URL an operator confirme
 ## Accuracy
 
 <!-- accuracy:start -->
-Measured with `make benchmark` on 600 live URLs collected on 2026-12-01: fresh OpenPhish phishing and Tranco-ranked legitimate sites (ranks 500–5000, excluding the engine's trusted list, plus 50 Turkish sites with login and payment pages). **Feeds were switched off**, so this is the engine alone. 259 pages were still online; the numbers below are on the held-out half, which was not used for tuning.
+Measured with `python -m app.cli dataset-eval` on 274 reachable pages of the dataset on 2026-12-09. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
 
 | Threshold | Detection | False positives |
 |---|---|---|
-| "suspicious" or worse (risk ≥ 30) | **88%** | 3.2% |
-| "dangerous" (risk ≥ 60) | 56% | 1.1% |
+| "suspicious" or worse (risk ≥ 30) | **94%** | 8.7% |
+| "dangerous" (risk ≥ 60) | 82% | 4.3% |
 
-The sample is small (50 phishing / 93 legitimate pages in the held-out half), so treat the numbers as a direction, not a guarantee. Run the benchmark yourself to get a fresh set.
+Held-out half: 62 phishing / 69 legitimate pages.
 <!-- accuracy:end -->
 
 ## API

@@ -216,7 +216,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             pool.shutdown(wait=False)
             if t.registrable != first.registrable:
                 info = _safe_net(net_lookup, t)  # judge the landing site's infrastructure
-            signals += network_signals(info)
+            signals += network_signals(info, t=t)
         if visual_pool is not None and visual_future is not None:
             signals += visual_signals(t, visual_future.result())
             visual_pool.shutdown(wait=False)

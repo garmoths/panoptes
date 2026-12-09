@@ -46,7 +46,7 @@ BRANDS: tuple[Brand, ...] = (
     _b('Aras Kargo', 'araskargo.com.tr', 'araskargo'),
     _b('MNG Kargo', 'mngkargo.com.tr', 'mngkargo'),
     _b('Sürat Kargo', 'suratkargo.com.tr', 'suratkargo'),
-    _b('Trendyol', 'trendyol.com', 'trendyol'),
+    _b('Trendyol', 'trendyol.com trendyolexpress.com trendyolgo.com', 'trendyol'),
     _b('Hepsiburada', 'hepsiburada.com', 'hepsiburada'),
     _b('n11', 'n11.com', 'n11'),
     _b('Getir', 'getir.com', 'getir'),

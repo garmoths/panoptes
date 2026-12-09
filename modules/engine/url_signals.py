@@ -68,11 +68,14 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
         s.append(Signal('trusted_domain', -60, f'{t.registrable} bilinen ve güvenilir bir alan adı.'))
         return s
 
+    # A brand on one of its own domains is the brand itself, trusted list or not (core rule, see brands.py).
+    own = not shared and any(t.registrable in b.domains for b in BRANDS)
+
     # Brand named in the host but the host is not the brand's.
     host_text = host_part + '.' + (t.label if not shared else '')
-    in_host = brands_in(host_text, strict=True)
+    in_host = [] if own else brands_in(host_text, strict=True)
     # A brand that only appears after undoing digit-for-letter swaps (paypa1) is a look-alike.
-    disguised = [b for b in brands_in(host_text.translate(HOMOGLYPHS), strict=True) if b not in in_host]
+    disguised = [] if own else [b for b in brands_in(host_text.translate(HOMOGLYPHS), strict=True) if b not in in_host]
     for b in disguised:
         s.append(Signal('lookalike', 45, f'Alan adı "{b.name}" adını harf yerine rakam koyarak taklit ediyor.'))
     for b in in_host:
@@ -82,13 +85,13 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
             s.append(Signal('brand_other_tld', 12, f'"{b.name}" adı, kurumun bilinen alan adlarından farklı bir uzantıda.'))
         else:
             s.append(Signal('brand_in_host', 45, f'Alan adında "{b.name}" geçiyor ama site {b.name} kurumuna ait değil.'))
-    if not in_host:
+    if not in_host and not own:
         for b in brands_in(t.path, strict=True):
             s.append(Signal('brand_in_path', 15, f'Adreste "{b.name}" geçiyor ama site {b.name} kurumuna ait değil.'))
             break
 
     # Look-alike of an official domain: garantibbva-com.top, paypa1.com, ziraatbnk.com.
-    if not in_host and not disguised and len(t.label) >= 4:
+    if not in_host and not disguised and not own and len(t.label) >= 4:
         raw_label = t.label.replace('-', '')
         folded = raw_label.translate(HOMOGLYPHS)
 
@@ -123,7 +126,7 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
     random_label = max((p for p in [t.label, *t.subdomain.split('.')] if p), key=len, default='')
     if len(random_label) >= 10 and _entropy(random_label) > 3.4 and sum(ch.isdigit() for ch in random_label) >= 2:
         s.append(Signal('random_label', 18, 'Alan adı rastgele üretilmiş gibi görünüyor.'))
-    lures = [w for w in LURE_WORDS if w in t.host or w in t.path]
+    lures = [] if own else [w for w in LURE_WORDS if w in t.host or w in t.path]
     if lures:
         s.append(Signal('lure_words', min(16, 6 * len(lures)), f'Adreste oltalama kelimeleri var: {", ".join(lures[:4])}.'))
     if any(p in t.path for p in ('/.well-known/', '/wp-content/', '/wp-includes/', '/wp-admin/', '/cgi-bin/')) and \
