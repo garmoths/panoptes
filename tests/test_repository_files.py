@@ -31,3 +31,10 @@ def test_runtime_data_dir_stays_ignored():
 
 def test_numpy_is_declared_for_dataset_training():
     assert any(line.startswith('numpy==') for line in (ROOT / 'requirements.txt').read_text().splitlines())
+
+
+def test_tests_never_touch_the_real_dataset(tmp_path):
+    """A job test once opened data/dataset/ through Store() and migrated the real index."""
+    from modules.dataset.store import Store
+    assert Store().root == tmp_path / 'dataset'
+    assert (ROOT / 'data' / 'dataset') != Store().root

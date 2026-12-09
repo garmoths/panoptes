@@ -83,10 +83,11 @@ class Sample:
 
 
 class Store:
-    def __init__(self, root: Path = DATASET_DIR):
-        self.root = root
-        self.html_dir = root / 'html'
-        self.shot_dir = root / 'shots'
+    def __init__(self, root: Path | None = None):
+        # Resolved at call time, so tests (and tools) can point the default elsewhere.
+        self.root: Path = root or DATASET_DIR
+        self.html_dir = self.root / 'html'
+        self.shot_dir = self.root / 'shots'
         for d in (self.html_dir, self.shot_dir):
             d.mkdir(parents=True, exist_ok=True)
         with self._db() as db:

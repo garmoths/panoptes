@@ -37,6 +37,12 @@ def isolated_runtime(tmp_path, monkeypatch):
     from modules.engine import kits, score
     monkeypatch.setattr(kits, 'KITS_FILE', tmp_path / 'engine' / 'kits.json')
     monkeypatch.setattr(score, 'WEIGHTS_FILE', tmp_path / 'engine' / 'weights.json')
+    # Never read, migrate or prune the developer's real dataset (data/dataset/).
+    from modules.dataset import loop, sources, store
+    monkeypatch.setattr(store, 'DATASET_DIR', tmp_path / 'dataset')
+    monkeypatch.setattr(sources, 'SOURCE_CACHE', tmp_path / 'dataset' / 'sources')
+    monkeypatch.setattr(sources, 'TRANCO_CACHE', tmp_path / 'dataset' / 'tranco-500-5000.txt')
+    monkeypatch.setattr(loop, 'PROPOSALS_DIR', tmp_path / 'dataset' / 'proposals')
     from modules.engine import network_signals
     monkeypatch.setattr(network_signals, 'NET_DIR', tmp_path / 'engine' / 'net')
     monkeypatch.setattr(network_signals, 'ASN_TABLE', tmp_path / 'engine' / 'ip2asn-v4.tsv.gz')
