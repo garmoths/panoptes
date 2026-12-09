@@ -14,6 +14,7 @@ dataset-apply-proposal  Apply a reviewed proposal file.
 dataset-prune    Delete the oldest samples until the dataset fits DATASET_MAX_MB.
 dataset-readme   Rewrite README's Accuracy table from the last evaluation.
 dataset-train    Learn per-signal weights from the dataset; --apply writes them for the engine.
+                 --model trains the explainable boosted model on top of the rules instead.
 """
 import argparse
 import json
@@ -66,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     tr = commands.add_parser('dataset-train', help='learn per-signal weights from the dataset')
     tr.add_argument('--apply', action='store_true', help='write the weights if they beat the current ones on held-out data')
     tr.add_argument('--force', action='store_true', help='with --apply: write them even if they do not')
+    tr.add_argument('--model', action='store_true', help='train the boosted model on top of the rules (data/engine/model.json)')
     args = parser.parse_args(argv)
 
     if args.command == 'dataset-collect':
@@ -121,6 +123,15 @@ def main(argv: list[str] | None = None) -> int:
         ok = loop.update_readme(Path(args.path), last[0])
         sys.stdout.write('README güncellendi.\n' if ok else 'README içinde accuracy işaretleri bulunamadı.\n')
         return 0 if ok else 1
+    elif args.command == 'dataset-train' and args.model:
+        from modules.dataset import model
+        report = model.build()
+        sys.stdout.write(model.describe(report) + '\n')
+        if report.model is None:
+            return 1
+        if args.apply and (model.accepted(report) or args.force):
+            model.save(report.model)
+            sys.stdout.write('Model data/engine/model.json dosyasına yazıldı; motor hemen kullanır (silmek kurallara döner).\n')
     elif args.command == 'dataset-train':
         from modules.dataset import train
         proposal = train.propose()

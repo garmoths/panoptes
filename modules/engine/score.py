@@ -19,7 +19,9 @@ from pathlib import Path
 from app.outbound import UnsafeTarget, safe_get
 
 from . import cloaking, feeds, kits
+from . import model as learned_model
 from .domain_signals import domain_created, domain_registrar, domain_signals
+from .features import extract as extract_features
 from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
@@ -140,7 +142,7 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
                 learned: bool = True, trust: bool = True, fetch_mobile: Fetcher | None | bool = True,
-                network: NetLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                network: NetLookup | None | bool = True, model: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
     judged on its content (used to measure false alarms on hard negatives, never for users).
 
@@ -148,6 +150,8 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     the real mobile fetcher only when ``fetch`` is the real fetcher too, so callers that pass a
     stub ``fetch`` never reach the network by accident; pass None to skip the second view.
     ``network`` (certificate, DNS, hosting) follows the same rule and runs alongside the fetch.
+    ``model`` adds the learned model's ``ml_model`` signal when a trained model file exists
+    (training passes False so the model never learns from itself).
     """
     t = parse(url)
     signals = url_signals(t, trust=trust)
@@ -195,6 +199,12 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             if t.registrable != first.registrable:
                 info = _safe_net(net_lookup, t)  # judge the landing site's infrastructure
             signals += network_signals(info)
+        out = _dedupe(apply_learned(signals) if learned else signals)
+        trained = learned_model.load() if model else None
+        if trained is not None:
+            x = extract_features(t, page, out, created=created, redirected=t.registrable != first.registrable)
+            out = _dedupe([*out, learned_model.model_signal(trained, x, sum(s.weight for s in out), K)])
+        return t, out, page, checked
     return t, _dedupe(apply_learned(signals) if learned else signals), page, checked
 
 

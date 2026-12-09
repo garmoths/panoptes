@@ -14,9 +14,10 @@ from datetime import UTC, datetime
 from modules.engine import kits as engine_kits
 from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
+from modules.engine.features import extract as extract_features
 from modules.engine.kits import KitIndex
 from modules.engine.page_signals import Page
-from modules.engine.signals import Signal
+from modules.engine.signals import Signal, parse
 
 from .store import Sample, Store
 
@@ -54,7 +55,7 @@ class Scored:
     meta: dict = field(default_factory=dict)
 
 
-def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
+def _collect(sample: Sample, *, learned: bool = True, model: bool = True):
     page = Page(sample.final_url or sample.url, sample.status or 0, sample.html) if sample.desktop_alive or not sample.mobile_html else None
     created = datetime.fromisoformat(sample.created) if sample.created else None
     trust = sample.source not in HARD_NEGATIVE_SOURCES
@@ -62,10 +63,22 @@ def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
     mobile = Page(sample.mobile_final_url or sample.url, sample.mobile_status or 0, sample.mobile_html) if sample.mobile_html else None
     # Infrastructure as it was at capture time; older samples without it simply have none.
     info = engine_net.NetInfo.from_dict(sample.network) if sample.network else None
-    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
-                                          fetch_mobile=(lambda _u: mobile) if mobile else None,
-                                          network=(lambda _t: info) if info else None)
-    return signals
+    t, signals, judged, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
+                                               fetch_mobile=(lambda _u: mobile) if mobile else None,
+                                               network=(lambda _t: info) if info else None, model=model)
+    return t, signals, judged, created
+
+
+def signals_for(sample: Sample, *, learned: bool = True, model: bool = True) -> list[Signal]:
+    return _collect(sample, learned=learned, model=model)[1]
+
+
+def features_for(sample: Sample) -> tuple[dict[str, float], int]:
+    """The learned model's features for a stored sample (rules without the model) and the rule-only risk."""
+    t, signals, page, created = _collect(sample, model=False)
+    now = datetime.fromisoformat(sample.captured_at)
+    x = extract_features(t, page, signals, created=created, redirected=t.registrable != parse(sample.url).registrable, now=now)
+    return x, engine.squash(sum(s.weight for s in signals))
 
 
 def usable(store: Store) -> list[Sample]:

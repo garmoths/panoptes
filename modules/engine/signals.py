@@ -16,7 +16,7 @@ GROUPS = {
               'brand_login_title', 'mirrors_brand', 'brand_text_offsite', 'homoglyph_title'},
     'content': {'card_form', 'password_form', 'form_offsite', 'form_php_drop', 'telegram_exfil', 'obfuscated_js', 'bare_login',
                 'hidden_from_search', 'crypto_drain', 'document_lure', 'redirect_stub', 'urgency', 'threat', 'reward', 'cargo',
-                'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking'},
+                'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking', 'ml_model'},
     # Domain age and infrastructure (certificate, hosting network): one 'eye' in the UI.
     'age': {'new_domain', 'young_domain', 'old_domain', 'new_certificate', 'bulk_certificate', 'risky_hosting',
             'free_dns', 'risky_dns', 'short_ttl'},
