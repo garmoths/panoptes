@@ -27,6 +27,7 @@ from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
 from .url_signals import is_trusted, url_signals
+from .visual import VisualInfo, live_visual, visual_signals
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ def apply_learned(signals: list[Signal]) -> list[Signal]:
 Fetcher = Callable[[str], Page | None]
 Rdap = Callable[[str], datetime | None]
 NetLookup = Callable[[Target], NetInfo | None]
+VisualLookup = Callable[[Page], VisualInfo | None]
 
 
 def live_network(t: Target) -> NetInfo | None:
@@ -132,6 +134,14 @@ def _safe_net(lookup: NetLookup, t: Target) -> NetInfo | None:
         return None
 
 
+def _safe_visual(lookup: VisualLookup, page: Page) -> VisualInfo | None:
+    try:
+        return lookup(page)
+    except Exception:
+        logger.debug('visual lookup failed for %s', page.url, exc_info=True)
+        return None
+
+
 def _dedupe(signals: list[Signal]) -> list[Signal]:
     seen: dict[str, Signal] = {}
     for s in signals:
@@ -142,7 +152,8 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
                 learned: bool = True, trust: bool = True, fetch_mobile: Fetcher | None | bool = True,
-                network: NetLookup | None | bool = True, model: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                network: NetLookup | None | bool = True, model: bool = True,
+                visual: VisualLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
     judged on its content (used to measure false alarms on hard negatives, never for users).
 
@@ -150,6 +161,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     the real mobile fetcher only when ``fetch`` is the real fetcher too, so callers that pass a
     stub ``fetch`` never reach the network by accident; pass None to skip the second view.
     ``network`` (certificate, DNS, hosting) follows the same rule and runs alongside the fetch.
+    ``visual`` (the page's favicon/logo images, a screenshot when enabled) follows the same rule.
     ``model`` adds the learned model's ``ml_model`` signal when a trained model file exists
     (training passes False so the model never learns from itself).
     """
@@ -165,6 +177,10 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         net_lookup: NetLookup | None = live_network if fetch is fetch_page else None
     else:
         net_lookup = network or None
+    if visual is True:
+        visual_lookup: VisualLookup | None = live_visual if fetch is fetch_page else None
+    else:
+        visual_lookup = visual or None
     if not trust or not is_trusted(t):
         net_future = None
         pool = ThreadPoolExecutor(1) if net_lookup else None
@@ -189,6 +205,8 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 signals += page_signals(t, page)
                 signals += kits.kit_signals(page.html, page.url)
                 checked.append('content')
+        visual_pool = ThreadPoolExecutor(1) if visual_lookup is not None and page is not None and page.html else None
+        visual_future = visual_pool.submit(_safe_visual, visual_lookup, page) if visual_pool and visual_lookup and page else None
         created = rdap(t.registrable)
         if created is not None:
             checked.append('age')
@@ -199,6 +217,9 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             if t.registrable != first.registrable:
                 info = _safe_net(net_lookup, t)  # judge the landing site's infrastructure
             signals += network_signals(info)
+        if visual_pool is not None and visual_future is not None:
+            signals += visual_signals(t, visual_future.result())
+            visual_pool.shutdown(wait=False)
         out = _dedupe(apply_learned(signals) if learned else signals)
         trained = learned_model.load() if model else None
         if trained is not None:

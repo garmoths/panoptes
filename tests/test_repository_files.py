@@ -38,3 +38,7 @@ def test_tests_never_touch_the_real_dataset(tmp_path):
     from modules.dataset.store import Store
     assert Store().root == tmp_path / 'dataset'
     assert (ROOT / 'data' / 'dataset') != Store().root
+
+
+def test_pillow_is_declared_for_visual_matching():
+    assert any(line.startswith('pillow==') for line in (ROOT / 'requirements.txt').read_text().splitlines())

@@ -15,6 +15,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
+from modules.engine import visual
 from modules.engine.cloaking import asks_secrets
 from modules.engine.domain_signals import domain_created
 from modules.engine.score import fetch_mobile_page, fetch_page, live_network
@@ -70,7 +71,24 @@ def snapshot(url: str, label: int, source: str) -> Sample:
                 sample.network = info.to_dict() if info else None
             except Exception:
                 logger.debug('Network lookup failed', exc_info=True)
+            judged = page if sample.desktop_alive else mobile
+            if judged is not None:
+                try:
+                    sample.visual = visual.VisualInfo(icons=visual.page_icons(judged)).to_dict()
+                except Exception:
+                    logger.debug('Icon lookup failed', exc_info=True)
     return sample
+
+
+def shot_hash(store: Store, s: Sample) -> None:
+    """Add the stored screenshot's perceptual hash to the sample's visual data (issue #9)."""
+    path = store.shot_path(s.key)
+    if not path.exists():
+        return
+    h = visual.hash_image(path.read_bytes(), colours=True)
+    info = visual.VisualInfo.from_dict(s.visual)
+    info.shot = h
+    s.visual = info.to_dict()
 
 
 #: No source may fill more than this share of a run while others still have candidates.
@@ -176,6 +194,8 @@ def run(n_phish: int, n_legit: int, *, screenshots: bool = True, store: Store | 
         with ThreadPoolExecutor(3) as pool:
             for s, ok in zip(live, pool.map(lambda s: screenshot(store, s.key, *shot_target(s)), live), strict=True):
                 s.screenshot = ok
+                if ok:
+                    shot_hash(store, s)
     for s in samples:
         store.add(s)
     added = {'captured': len(samples), 'alive': sum(s.alive for s in samples), 'screenshots': sum(s.screenshot for s in samples)}

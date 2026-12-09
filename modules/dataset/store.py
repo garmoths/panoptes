@@ -42,6 +42,7 @@ MIGRATIONS = {
     'mobile_final_url': 'TEXT',
     'mobile_bytes': 'INTEGER NOT NULL DEFAULT 0',
     'network': 'TEXT',               # JSON: certificate, DNS, hosting, registrar at capture time (issue #11)
+    'visual': 'TEXT',                # JSON: perceptual hashes of the page's icons/logos and screenshot (issue #9)
 }
 
 
@@ -64,6 +65,7 @@ class Sample:
     mobile_final_url: str | None = None
     mobile_html: str = ''
     network: dict | None = None
+    visual: dict | None = None
 
     @property
     def key(self) -> str:
@@ -135,27 +137,32 @@ class Store:
                 f.write(s.mobile_html)
         with self._db() as db:
             db.execute('INSERT OR IGNORE INTO samples (url_hash, url, label, source, captured_at, status, final_url, html_bytes,'
-                       ' screenshot, created, mobile_status, mobile_final_url, mobile_bytes, network)'
-                       ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       ' screenshot, created, mobile_status, mobile_final_url, mobile_bytes, network, visual)'
+                       ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                        (s.key, s.url, s.label, s.source, s.captured_at, s.status, s.final_url, len(s.html.encode()),
                         int(s.screenshot), s.created, s.mobile_status, s.mobile_final_url, len(s.mobile_html.encode()),
-                        json.dumps(s.network) if s.network is not None else None))
+                        json.dumps(s.network) if s.network is not None else None,
+                        json.dumps(s.visual) if s.visual is not None else None))
 
     def set_network(self, url: str, network: dict) -> None:
         with self._db() as db:
             db.execute('UPDATE samples SET network = ? WHERE url_hash = ?', (json.dumps(network), url_hash(url)))
 
+    def set_visual(self, url: str, visual: dict) -> None:
+        with self._db() as db:
+            db.execute('UPDATE samples SET visual = ? WHERE url_hash = ?', (json.dumps(visual), url_hash(url)))
+
     def load(self, *, alive_only: bool = True) -> Iterator[Sample]:
         with self._db() as db:
             rows = db.execute('SELECT url, label, source, captured_at, status, final_url, screenshot, created,'
-                              ' mobile_status, mobile_final_url, network FROM samples').fetchall()
-        for url, label, source, captured_at, status, final_url, shot, created, m_status, m_final, network in rows:
+                              ' mobile_status, mobile_final_url, network, visual FROM samples').fetchall()
+        for url, label, source, captured_at, status, final_url, shot, created, m_status, m_final, network, visual in rows:
             key = url_hash(url)
             path, mpath = self.html_dir / f'{key}.html.gz', self.mobile_path(key)
             html = gzip.open(path, 'rt', encoding='utf-8').read() if path.exists() else ''
             mobile = gzip.open(mpath, 'rt', encoding='utf-8').read() if mpath.exists() else ''
             s = Sample(url, label, source, captured_at, status, final_url, html, bool(shot), created, m_status, m_final, mobile,
-                       json.loads(network) if network else None)
+                       json.loads(network) if network else None, json.loads(visual) if visual else None)
             if s.alive or not alive_only:
                 yield s
 

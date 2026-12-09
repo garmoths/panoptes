@@ -18,6 +18,7 @@ from modules.engine.features import extract as extract_features
 from modules.engine.kits import KitIndex
 from modules.engine.page_signals import Page
 from modules.engine.signals import Signal, parse
+from modules.engine.visual import VisualInfo
 
 from .store import Sample, Store
 
@@ -63,9 +64,12 @@ def _collect(sample: Sample, *, learned: bool = True, model: bool = True):
     mobile = Page(sample.mobile_final_url or sample.url, sample.mobile_status or 0, sample.mobile_html) if sample.mobile_html else None
     # Infrastructure as it was at capture time; older samples without it simply have none.
     info = engine_net.NetInfo.from_dict(sample.network) if sample.network else None
+    # Icons and screenshot hashed at capture time (issue #9); older samples have none.
+    seen = VisualInfo.from_dict(sample.visual) if sample.visual else None
     t, signals, judged, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
                                                fetch_mobile=(lambda _u: mobile) if mobile else None,
-                                               network=(lambda _t: info) if info else None, model=model)
+                                               network=(lambda _t: info) if info else None, model=model,
+                                               visual=(lambda _p: seen) if seen else None)
     return t, signals, judged, created
 
 

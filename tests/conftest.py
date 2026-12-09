@@ -37,8 +37,9 @@ def isolated_runtime(tmp_path, monkeypatch):
     from modules.engine import kits, score
     monkeypatch.setattr(kits, 'KITS_FILE', tmp_path / 'engine' / 'kits.json')
     monkeypatch.setattr(score, 'WEIGHTS_FILE', tmp_path / 'engine' / 'weights.json')
-    from modules.engine import model
+    from modules.engine import model, visual
     monkeypatch.setattr(model, 'MODEL_FILE', tmp_path / 'engine' / 'model.json')
+    monkeypatch.setattr(visual, 'REFS_FILE', tmp_path / 'engine' / 'brand_visuals.json')
     # Never read, migrate or prune the developer's real dataset (data/dataset/).
     from modules.dataset import loop, sources, store
     monkeypatch.setattr(store, 'DATASET_DIR', tmp_path / 'dataset')

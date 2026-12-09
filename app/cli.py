@@ -9,6 +9,8 @@ dataset-eval     Score the engine on the dataset (feeds off), record it, list mi
 dataset-kits     Rebuild the phishing-kit fingerprint index the engine matches pages against.
 network-update   Download the offline IP-to-ASN table used by the hosting signal.
 dataset-network  Learn risky hosting networks; show certificate/DNS/hosting distributions.
+brand-refs       Rebuild the visual brand references (perceptual hashes of real login pages).
+dataset-visual   Hash icons and screenshots of samples captured before visual matching.
 dataset-propose  Fit weights now; write a proposal under data/dataset/proposals/ if they are better.
 dataset-apply-proposal  Apply a reviewed proposal file.
 dataset-prune    Delete the oldest samples until the dataset fits DATASET_MAX_MB.
@@ -59,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
     dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
     dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
+    commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
+    commands.add_parser('dataset-visual', help='hash icons and stored screenshots of older samples')
     ap = commands.add_parser('dataset-apply-proposal', help='apply a reviewed weight proposal (data/dataset/proposals/...json)')
     ap.add_argument('path')
     commands.add_parser('dataset-prune', help='delete the oldest samples until the dataset fits DATASET_MAX_MB')
@@ -96,6 +100,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.backfill:
             sys.stdout.write(f'{network.backfill(store)} örneğe ağ bilgisi eklendi.\n')
         sys.stdout.write(json.dumps(network.build_and_save(store), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'brand-refs':
+        from modules.dataset import visual
+        sys.stdout.write(json.dumps(visual.build_refs(), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'dataset-visual':
+        from modules.dataset import visual
+        from modules.dataset.store import Store
+        sys.stdout.write(f'{visual.backfill(Store())} örneğe görsel iz eklendi.\n')
     elif args.command == 'dataset-propose':
         from modules.dataset import loop
         path = loop.weekly_proposal()
