@@ -17,7 +17,7 @@ import statistics
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.config import get_settings
+from app.config import ROOT_DIR, get_settings
 
 from .store import DATASET_DIR, Store, url_hash
 
@@ -165,3 +165,15 @@ def update_readme(path: Path, result: dict) -> bool:
         return False
     path.write_text(text[:start] + readme_block(result) + text[end + len(README_END):], encoding='utf-8')
     return True
+
+
+def refresh_readme(store: Store | None = None, path: Path | None = None) -> bool:
+    """Weekly: rewrite README's Accuracy table from the latest run, only once both held-out halves are big enough."""
+    last = (store or Store()).history(1)
+    if not last:
+        return False
+    held = last[0].get('held_out') or {}
+    if min(held.get('phishing', 0), held.get('legit', 0)) < MIN_HELD_OUT:
+        logger.info('README not refreshed: held-out half too small (%s)', held)
+        return False
+    return update_readme(path or ROOT_DIR / 'README.md', last[0])

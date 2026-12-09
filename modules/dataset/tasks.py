@@ -22,7 +22,10 @@ def collect_daily() -> dict[str, int] | None:
 @celery_app.task(name='modules.dataset.tasks.propose_weekly', ignore_result=True, time_limit=3600, soft_time_limit=3300)
 def propose_weekly() -> str | None:
     """Fit new weights; write a proposal for a human to review (never applied automatically)."""
-    if not get_settings().dataset_enabled:
+    s = get_settings()
+    if not s.dataset_enabled:
         return None
+    if s.dataset_update_readme:
+        loop.refresh_readme()
     path = loop.weekly_proposal()
     return str(path) if path else None

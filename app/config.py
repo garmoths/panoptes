@@ -90,6 +90,7 @@ class Settings(BaseSettings):
     dataset_alert_email: str = ''
     # Retention: HTML + screenshots of the dataset stay under this many MB; oldest samples go first.
     dataset_max_mb: int = Field(5000, ge=50)
+    dataset_update_readme: bool = False
 
     @field_validator('*', mode='before')
     @classmethod

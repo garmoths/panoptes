@@ -178,7 +178,30 @@ def test_collect_job_measures_alarms_and_prunes(monkeypatch):
 
 def test_weekly_job_returns_the_proposal_path(monkeypatch, tmp_path):
     monkeypatch.setattr(tasks.loop, 'weekly_proposal', lambda: tmp_path / 'p.json')
+    monkeypatch.setattr(tasks.loop, 'refresh_readme', lambda: (_ for _ in ()).throw(AssertionError('readme is opt-in')))
     assert tasks.propose_weekly() == str(tmp_path / 'p.json')
+
+
+def test_weekly_job_refreshes_the_readme_when_enabled(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setenv('DATASET_UPDATE_README', 'true')
+    monkeypatch.setattr(tasks.loop, 'weekly_proposal', lambda: None)
+    monkeypatch.setattr(tasks.loop, 'refresh_readme', lambda: calls.append('readme'))
+    assert tasks.propose_weekly() is None
+    assert calls == ['readme']
+
+
+def test_refresh_readme_uses_the_latest_run_only_when_big_enough(tmp_path):
+    readme = tmp_path / 'README.md'
+    readme.write_text(f'{loop.README_START}\nESKI-TABLO\n{loop.README_END}\n')
+    store = Store(tmp_path / 'ds')
+    assert not loop.refresh_readme(store, readme), 'no run yet'
+    store.record_run('2026-12-01T00:00:00+00:00', json.dumps(_result(NOW, 0.9, 0.01, n=5)))
+    assert not loop.refresh_readme(store, readme), 'five per class is noise'
+    assert 'ESKI-TABLO' in readme.read_text()
+    store.record_run('2026-12-08T00:00:00+00:00', json.dumps(_result(NOW, 0.873, 0.012)))
+    assert loop.refresh_readme(store, readme)
+    assert '**87%**' in readme.read_text() and 'ESKI-TABLO' not in readme.read_text()
 
 
 @pytest.mark.parametrize('role, status', [(UserRole.free, 403), (UserRole.admin, 200)])
