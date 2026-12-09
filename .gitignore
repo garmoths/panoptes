@@ -31,7 +31,7 @@ frontend-react/dist/
 *.sqlite-shm
 *.sqlite3
 *.sqlite3-*
-data/
+/data/
 celerybeat-schedule
 celerybeat-schedule.*
 *.log

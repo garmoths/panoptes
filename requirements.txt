@@ -18,6 +18,9 @@ beautifulsoup4==4.14.3
 rapidfuzz==3.14.3
 tldextract==5.3.0
 
+# Dataset tooling: per-signal weight fitting (modules/dataset/train.py) and the optional model
+numpy==2.5.4
+
 # HTTP (SSRF-safe outbound client) and the discovery crawler's CertStream listener
 requests==2.32.5
 websocket-client==1.9.0
