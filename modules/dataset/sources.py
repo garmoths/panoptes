@@ -3,7 +3,9 @@
 Phishing, newest first, per source:
   * the feeds the engine already mirrors (OpenPhish, PhishTank, Phishing Army);
   * dataset-only feeds: Phishunt (keyless "suspicious" feed, so judge it by its
-    per-source numbers) and Phishing.Database (MIT, new links of the day);
+    per-source numbers), Phishing.Database (MIT, new links of the day) and PhishStats
+    (public API; anonymous use allows 50 requests a day, ``PHISHSTATS_API_KEY`` raises it;
+    only entries it scores >= 5 of 10 are kept);
   * USOM / Siber Güvenlik Başkanlığı, Turkey-targeted, **off by default**
     (``DATASET_USOM=1``): its terms forbid reproducing or redistributing the list
     without written permission, so it only ever feeds the local dataset and is
@@ -49,6 +51,9 @@ PHISHING_DATABASE_URLS = (
     'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-links-NEW-today.txt',
     'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-NEW-today.txt',
 )
+PHISHSTATS_URL = 'https://api.phishstats.info/api/phishing'
+PHISHSTATS_PAGES = 3          # x 100 records; two runs a day stay far under the anonymous 50 requests
+PHISHSTATS_MIN_SCORE = 5
 USOM_URL = 'https://siberguvenlik.gov.tr/api/address/index'
 #: USOM descriptions kept: PH phishing, BP financial phishing (MD/MU/MC malware and CA attacks are not phishing).
 USOM_KINDS = ('PH', 'BP')
@@ -80,11 +85,13 @@ def cap_key(url: str) -> str:
     return t.host if shared else t.registrable
 
 
-def _remote_text(name: str, url: str, *, max_bytes: int = 20_000_000, params: dict | None = None) -> str | None:
+def _remote_text(name: str, url: str, *, max_bytes: int = 20_000_000, params: dict | None = None,
+                 headers: dict | None = None) -> str | None:
     """Body of ``url``; the last good copy is kept on disk and returned when the source is down."""
     cache = SOURCE_CACHE / f'{name}.txt'
     try:
-        r = safe_get(url + ('?' + urlencode(params) if params else ''), headers=HEADERS, timeout=30, max_bytes=max_bytes)
+        r = safe_get(url + ('?' + urlencode(params) if params else ''), headers={**HEADERS, **(headers or {})},
+                     timeout=30, max_bytes=max_bytes)
         if r.status_code == 200 and r.text.strip():
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(r.text, encoding='utf-8')
@@ -119,6 +126,35 @@ def phishing_database() -> list[str]:
     return out
 
 
+def phishstats_rows(payload: object) -> list[str]:
+    """URLs PhishStats scores as phishing (score >= 5 of 10), newest first."""
+    rows = payload if isinstance(payload, list) else []
+    rows = sorted((r for r in rows if isinstance(r, dict)), key=lambda r: str(r.get('date', '')), reverse=True)
+    out = []
+    for r in rows:
+        try:
+            score = float(r.get('score') or 0)
+        except (TypeError, ValueError):
+            continue
+        if score >= PHISHSTATS_MIN_SCORE and (u := as_url(str(r.get('url') or ''))):
+            out.append(u)
+    return out
+
+
+def phishstats() -> list[str]:
+    key = get_settings().phishstats_api_key
+    headers = {'X-API-Key': key} if key else None
+    out: list[str] = []
+    for page in range(PHISHSTATS_PAGES):
+        text = _remote_text(f'phishstats_{page}', PHISHSTATS_URL, headers=headers,
+                            params={'_sort': '-id', '_p': page, '_size': 100})
+        try:
+            out += phishstats_rows(json.loads(text or '[]'))
+        except ValueError:
+            logger.warning('PhishStats answered something that is not JSON')
+    return out
+
+
 def usom_rows(payload: dict) -> list[str]:
     """Phishing URLs from one USOM API page, newest first (IP entries are skipped: no page to judge)."""
     rows = sorted(payload.get('models') or [], key=lambda m: str(m.get('date', '')), reverse=True)
@@ -150,6 +186,7 @@ def phishing_sources() -> list[Source]:
     return engine + [
         Source('phishunt', phishunt),
         Source('phishing_database', phishing_database),
+        Source('phishstats', phishstats),
         Source('usom', usom, lambda: get_settings().dataset_usom),
     ]
 

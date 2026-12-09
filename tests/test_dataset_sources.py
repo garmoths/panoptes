@@ -64,11 +64,58 @@ def test_remote_source_falls_back_to_the_last_good_copy(tmp_path, monkeypatch):
     assert sources._remote_text('never-fetched', 'https://feed.example/') is None
 
 
+def test_phishstats_rows_keep_scored_phishing_newest_first():
+    payload = [
+        {'url': 'https://old-kit.top/login', 'score': 9, 'date': '2026-12-08T10:00:00.000Z'},
+        {'url': 'https://maybe.example/', 'score': 2, 'date': '2026-12-09T10:00:00.000Z'},
+        {'url': 'new-kit.xyz/giris', 'score': '7.5', 'date': '2026-12-09T11:00:00.000Z'},
+        {'url': 'ftp://files.example/', 'score': 10, 'date': '2026-12-09T09:00:00.000Z'},
+        {'url': 'https://bad-score.example/', 'score': 'n/a', 'date': '2026-12-09T09:00:00.000Z'},
+        'not a row',
+    ]
+    assert sources.phishstats_rows(payload) == ['https://new-kit.xyz/giris', 'https://old-kit.top/login']
+    assert sources.phishstats_rows({'error': 'quota'}) == []
+
+
+def test_phishstats_pages_and_sends_the_key_only_when_set(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(sources, 'SOURCE_CACHE', tmp_path)
+    seen = []
+
+    class R:
+        status_code = 200
+
+        def __init__(self, text):
+            self.text = text
+
+    def fake_get(url, headers=None, **kw):
+        seen.append((url, headers))
+        page = int(url.split('_p=')[1].split('&')[0])
+        return R(json.dumps([{'url': f'https://kit{page}.top/', 'score': 8, 'date': '2026-12-09'}]))
+    monkeypatch.setattr(sources, 'safe_get', fake_get)
+
+    assert sources.phishstats() == [f'https://kit{i}.top/' for i in range(sources.PHISHSTATS_PAGES)]
+    assert len(seen) == sources.PHISHSTATS_PAGES and all('X-API-Key' not in h for _, h in seen)
+    assert all('api.phishstats.info' in u and '_size=100' in u for u, _ in seen)
+
+    seen.clear()
+    monkeypatch.setenv('PHISHSTATS_API_KEY', 'psk_test')
+    sources.phishstats()
+    assert all(h['X-API-Key'] == 'psk_test' for _, h in seen)
+
+
+def test_phishstats_is_a_dataset_source_but_not_an_engine_feed():
+    from modules.engine import feeds as engine_feeds
+    assert 'phishstats' in {s.name for s in sources.phishing_sources()}
+    assert 'phishstats' not in {f.name for f in engine_feeds.FEEDS}
+
+
 def test_usom_is_off_unless_enabled_and_a_broken_source_is_skipped(tmp_path, monkeypatch):
     monkeypatch.setattr(feeds, 'FEED_DIR', tmp_path)
     (tmp_path / 'openphish.txt').write_text('https://o1.example/\n')
     monkeypatch.setattr(sources, 'phishunt', lambda: ['https://hunt.example/'])
     monkeypatch.setattr(sources, 'phishing_database', lambda: (_ for _ in ()).throw(RuntimeError('broken')))
+    monkeypatch.setattr(sources, 'phishstats', lambda: [])
     called = []
     monkeypatch.setattr(sources, 'usom', lambda: called.append(1) or ['https://usom.example/'])
 

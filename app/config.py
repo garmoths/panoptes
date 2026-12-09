@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # USOM (Siber Güvenlik Başkanlığı) as a local-only phishing source. Off by default: its terms
     # forbid reproducing or redistributing the list without written permission. See modules/dataset/sources.py.
     dataset_usom: bool = False
+    # PhishStats API key (psk_...). Optional: without it the public API allows 50 requests a day.
+    phishstats_api_key: str = ''
     # Learning loop: drift alarms and weekly weight proposals go to this address (needs SMTP_*).
     dataset_alert_email: str = ''
     # Retention: HTML + screenshots of the dataset stay under this many MB; oldest samples go first.
