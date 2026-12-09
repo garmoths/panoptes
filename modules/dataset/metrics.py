@@ -11,7 +11,9 @@ from datetime import UTC, datetime, timedelta
 
 from bs4 import BeautifulSoup
 
-from .store import Store
+from modules.engine.cloaking import asks_secrets as page_asks_secrets
+
+from .store import Sample, Store
 
 CARD_FIELD = re.compile(r'card|kart|cvv|cvc|expir|son.?kullanma', re.I)
 
@@ -74,8 +76,31 @@ def legit_form_share(store: Store) -> dict[str, float | int]:
             'share': round(with_form / len(legit), 4) if legit else 0.0}
 
 
+def _blank(html: str) -> bool:
+    """A page that shows a visitor nothing to act on: no secret form and almost no text."""
+    if page_asks_secrets(html):
+        return False
+    return len(BeautifulSoup(html[:500_000], 'html.parser').get_text(' ', strip=True)) < 300
+
+
+def cloaking(samples: list[Sample]) -> dict[str, float | int]:
+    """Issue #10: how many live phishing pages look blank to the crawler, before and after the mobile view.
+
+    Only samples captured with both views count. "Blank" means the desktop view is dead or shows
+    no secret form and almost no text; the mobile view "reveals" it when it asks for secrets.
+    """
+    rows = [s for s in samples if s.label == 1 and s.alive and s.mobile_status is not None]
+    blank = [s for s in rows if not s.desktop_alive or _blank(s.html)]
+    revealed = [s for s in blank if s.mobile_alive and page_asks_secrets(s.mobile_html)]
+    n = len(rows)
+    return {'phishing_with_both_views': n, 'blank_on_desktop': len(blank), 'revealed_by_mobile': len(revealed),
+            'blank_share_desktop': round(len(blank) / n, 4) if n else 0.0,
+            'blank_share_after_mobile': round((len(blank) - len(revealed)) / n, 4) if n else 0.0}
+
+
 def summary(store: Store, days: int = 30) -> dict:
     rows = daily(store, days)
     last = rows[-1] if rows else {'new': 0, 'alive_share': 0.0}
     return {'samples': store.stats(), 'today': {'new': last['new'], 'alive_share': last['alive_share']},
-            'daily': rows, 'by_source': by_source(store), 'legit_forms': legit_form_share(store)}
+            'daily': rows, 'by_source': by_source(store), 'legit_forms': legit_form_share(store),
+            'cloaking': cloaking(list(store.load()))}

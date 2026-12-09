@@ -54,9 +54,10 @@ def test_run_snapshots_new_candidates(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, 'legit_candidates', lambda: [('https://shop.example/', 'tranco')])
     pages = {'https://phish.example/login': Page('https://phish.example/login', 200, HTML), 'https://shop.example/': Page('https://shop.example/', 200, HTML)}
     monkeypatch.setattr(collect, 'fetch_page', lambda url: pages.get(url))
+    monkeypatch.setattr(collect, 'fetch_mobile_page', lambda url: None)
     monkeypatch.setattr(collect, 'domain_created', lambda reg: datetime(2026, 11, 30, tzinfo=UTC))
     shots = []
-    monkeypatch.setattr(collect, 'screenshot', lambda store, key, url: shots.append((key, url)) or True)
+    monkeypatch.setattr(collect, 'screenshot', lambda store, key, url, profile: shots.append((key, url)) or profile == 'desktop')
 
     store = Store(tmp_path)
     result = collect.run(5, 5, store=store)
@@ -73,8 +74,9 @@ def test_run_without_screenshots(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, 'phishing_candidates', lambda: [('https://phish.example/', 'openphish')])
     monkeypatch.setattr(sources, 'legit_candidates', lambda: [])
     monkeypatch.setattr(collect, 'fetch_page', lambda url: Page(url, 200, HTML))
+    monkeypatch.setattr(collect, 'fetch_mobile_page', lambda url: None)
     monkeypatch.setattr(collect, 'domain_created', lambda reg: None)
-    monkeypatch.setattr(collect, 'screenshot', lambda store, key, url: (_ for _ in ()).throw(AssertionError('no browser')))
+    monkeypatch.setattr(collect, 'screenshot', lambda *a: (_ for _ in ()).throw(AssertionError('no browser')))
     assert collect.run(5, 0, screenshots=False, store=Store(tmp_path))['screenshots'] == 0
 
 

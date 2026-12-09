@@ -130,7 +130,7 @@ def prune(store: Store, max_bytes: int) -> dict:
             if used <= max_bytes:
                 break
             key = url_hash(url)
-            for path in (store.html_dir / f'{key}.html.gz', store.shot_path(key)):
+            for path in (store.html_dir / f'{key}.html.gz', store.mobile_path(key), store.shot_path(key)):
                 if path.exists():
                     used -= path.stat().st_size
                     path.unlink()

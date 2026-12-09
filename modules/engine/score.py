@@ -11,13 +11,14 @@ import json
 import logging
 import math
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
 from app.outbound import UnsafeTarget, safe_get
 
-from . import feeds, kits
+from . import cloaking, feeds, kits
 from .domain_signals import domain_created, domain_signals
 from .page_signals import Page, page_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
@@ -88,10 +89,10 @@ def level_for(risk: int) -> str:
     return 'danger' if risk >= 60 else 'suspicious' if risk >= 30 else 'safe'
 
 
-def fetch_page(url: str) -> Page | None:
+def fetch_page(url: str, headers: dict[str, str] | None = None) -> Page | None:
     for candidate in (url, url.replace('https://', 'http://', 1)) if url.startswith('https://') else (url,):
         try:
-            r = safe_get(candidate, headers=BROWSER_HEADERS, timeout=8, max_bytes=2_000_000)
+            r = safe_get(candidate, headers=headers or BROWSER_HEADERS, timeout=8, max_bytes=2_000_000)
         except UnsafeTarget:
             return None
         except Exception:
@@ -100,6 +101,19 @@ def fetch_page(url: str) -> Page | None:
         ctype = r.headers.get('content-type', '')
         return Page(url=r.url, status=r.status_code, html=r.text if 'html' in ctype or not ctype else '')
     return None
+
+
+def fetch_mobile_page(url: str) -> Page | None:
+    """The page as a Turkish iPhone user would get it (see cloaking.py)."""
+    return fetch_page(url, cloaking.MOBILE_HEADERS)
+
+
+def _fetch_views(url: str, fetch: Fetcher, fetch_mobile: Fetcher | None) -> tuple[Page | None, Page | None]:
+    if fetch_mobile is None:
+        return fetch(url), None
+    with ThreadPoolExecutor(2) as pool:
+        desktop, mobile = pool.submit(fetch, url), pool.submit(fetch_mobile, url)
+        return desktop.result(), mobile.result()
 
 
 def _dedupe(signals: list[Signal]) -> list[Signal]:
@@ -111,15 +125,32 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
-                learned: bool = True, trust: bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                learned: bool = True, trust: bool = True,
+                fetch_mobile: Fetcher | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
-    judged on its content (used to measure false alarms on hard negatives, never for users)."""
+    judged on its content (used to measure false alarms on hard negatives, never for users).
+
+    ``fetch_mobile`` fetches the Turkish mobile view for the cloaking check. Left at True it is
+    the real mobile fetcher only when ``fetch`` is the real fetcher too, so callers that pass a
+    stub ``fetch`` never reach the network by accident; pass None to skip the second view.
+    """
     t = parse(url)
     signals = url_signals(t, trust=trust)
     page = None
     checked = ['url', 'brand']
+    if fetch_mobile is True:
+        mobile_fetcher: Fetcher | None = fetch_mobile_page if fetch is fetch_page else None
+    else:
+        mobile_fetcher = fetch_mobile or None
     if not trust or not is_trusted(t):
-        page = fetch(t.url)
+        page, mobile = _fetch_views(t.url, fetch, mobile_fetcher)
+        cloaked = cloaking.compare(page, mobile)
+        if cloaked is not None:
+            # Judge what the victim sees.
+            signals.append(cloaked)
+            page = mobile
+        elif not cloaking.usable(page) and cloaking.usable(mobile):
+            page = mobile
         if page is not None:
             final = parse(page.url)
             if final.registrable != t.registrable:

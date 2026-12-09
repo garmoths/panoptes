@@ -30,8 +30,17 @@ CREATE TABLE IF NOT EXISTS samples (
     created     TEXT                       -- domain registration date from RDAP, if known
 );
 CREATE INDEX IF NOT EXISTS samples_label ON samples(label, captured_at);
+-- (mobile_status, mobile_final_url, mobile_bytes: the Turkish mobile view, added by MIGRATIONS)
 CREATE TABLE IF NOT EXISTS runs (at TEXT PRIMARY KEY, result TEXT NOT NULL);  -- evaluation history (JSON)
 '''
+
+
+#: Columns added after the first release; created on open when an older index lacks them.
+MIGRATIONS = {
+    'mobile_status': 'INTEGER',      # HTTP status of the Turkish mobile view (cloaking check)
+    'mobile_final_url': 'TEXT',
+    'mobile_bytes': 'INTEGER NOT NULL DEFAULT 0',
+}
 
 
 def url_hash(url: str) -> str:
@@ -49,14 +58,25 @@ class Sample:
     html: str = ''
     screenshot: bool = False
     created: str | None = None
+    mobile_status: int | None = None
+    mobile_final_url: str | None = None
+    mobile_html: str = ''
 
     @property
     def key(self) -> str:
         return url_hash(self.url)
 
     @property
-    def alive(self) -> bool:
+    def desktop_alive(self) -> bool:
         return bool(self.status and self.status < 400 and len(self.html) > 200)
+
+    @property
+    def mobile_alive(self) -> bool:
+        return bool(self.mobile_status and self.mobile_status < 400 and len(self.mobile_html) > 200)
+
+    @property
+    def alive(self) -> bool:
+        return self.desktop_alive or self.mobile_alive
 
 
 class Store:
@@ -68,6 +88,10 @@ class Store:
             d.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(SCHEMA)
+            have = {row[1] for row in db.execute('PRAGMA table_info(samples)')}
+            for column, kind in MIGRATIONS.items():
+                if column not in have:
+                    db.execute(f'ALTER TABLE samples ADD COLUMN {column} {kind}')
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -95,22 +119,32 @@ class Store:
     def shot_path(self, key: str) -> Path:
         return self.shot_dir / f'{key[:32]}.png'
 
+    def mobile_path(self, key: str) -> Path:
+        return self.html_dir / f'{key}.mobile.html.gz'
+
     def add(self, s: Sample) -> None:
         if s.html:
             with gzip.open(self.html_dir / f'{s.key}.html.gz', 'wt', encoding='utf-8') as f:
                 f.write(s.html)
+        if s.mobile_html:
+            with gzip.open(self.mobile_path(s.key), 'wt', encoding='utf-8') as f:
+                f.write(s.mobile_html)
         with self._db() as db:
-            db.execute('INSERT OR IGNORE INTO samples VALUES (?,?,?,?,?,?,?,?,?,?)',
-                       (s.key, s.url, s.label, s.source, s.captured_at, s.status, s.final_url,
-                        len(s.html.encode()), int(s.screenshot), s.created))
+            db.execute('INSERT OR IGNORE INTO samples (url_hash, url, label, source, captured_at, status, final_url, html_bytes,'
+                       ' screenshot, created, mobile_status, mobile_final_url, mobile_bytes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (s.key, s.url, s.label, s.source, s.captured_at, s.status, s.final_url, len(s.html.encode()),
+                        int(s.screenshot), s.created, s.mobile_status, s.mobile_final_url, len(s.mobile_html.encode())))
 
     def load(self, *, alive_only: bool = True) -> Iterator[Sample]:
         with self._db() as db:
-            rows = db.execute('SELECT url, label, source, captured_at, status, final_url, screenshot, created FROM samples').fetchall()
-        for url, label, source, captured_at, status, final_url, shot, created in rows:
-            path = self.html_dir / f'{url_hash(url)}.html.gz'
+            rows = db.execute('SELECT url, label, source, captured_at, status, final_url, screenshot, created,'
+                              ' mobile_status, mobile_final_url FROM samples').fetchall()
+        for url, label, source, captured_at, status, final_url, shot, created, m_status, m_final in rows:
+            key = url_hash(url)
+            path, mpath = self.html_dir / f'{key}.html.gz', self.mobile_path(key)
             html = gzip.open(path, 'rt', encoding='utf-8').read() if path.exists() else ''
-            s = Sample(url, label, source, captured_at, status, final_url, html, bool(shot), created)
+            mobile = gzip.open(mpath, 'rt', encoding='utf-8').read() if mpath.exists() else ''
+            s = Sample(url, label, source, captured_at, status, final_url, html, bool(shot), created, m_status, m_final, mobile)
             if s.alive or not alive_only:
                 yield s
 
@@ -131,7 +165,8 @@ class Store:
 
     def stats(self) -> dict[str, int]:
         with self._db() as db:
-            q = 'SELECT label, COUNT(*), SUM(status < 400 AND html_bytes > 200), SUM(screenshot) FROM samples GROUP BY label'
+            q = ('SELECT label, COUNT(*), SUM((status < 400 AND html_bytes > 200) OR (mobile_status < 400 AND mobile_bytes > 200)),'
+                 ' SUM(screenshot) FROM samples GROUP BY label')
             rows = {label: (n, alive or 0, shots or 0) for label, n, alive, shots in db.execute(q)}
         phish, legit = rows.get(1, (0, 0, 0)), rows.get(0, (0, 0, 0))
         return {'phishing': phish[0], 'phishing_alive': phish[1], 'phishing_screenshots': phish[2],

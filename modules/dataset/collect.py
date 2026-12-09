@@ -15,8 +15,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
+from modules.engine.cloaking import asks_secrets
 from modules.engine.domain_signals import domain_created
-from modules.engine.score import fetch_page
+from modules.engine.score import fetch_mobile_page, fetch_page
 from modules.engine.signals import parse
 
 from . import sources
@@ -25,10 +26,10 @@ from .store import Sample, Store, url_hash
 logger = logging.getLogger(__name__)
 
 
-def screenshot(store: Store, key: str, url: str) -> bool:
+def screenshot(store: Store, key: str, url: str, profile: str = 'desktop') -> bool:
     """Capture ``url`` as a viewport PNG stored under the sample ``key``; False when it does not render."""
     try:
-        process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, key[:32], '[]'],
+        process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, key[:32], '[]', profile],
                                  capture_output=True, text=True, timeout=45,
                                  env={**os.environ, 'CRAWLER_DATA_DIR': str(store.shot_dir)})
         result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
@@ -37,17 +38,27 @@ def screenshot(store: Store, key: str, url: str) -> bool:
     return bool(result.get('screenshot')) and store.shot_path(key).exists()
 
 
-def snapshot(url: str, label: int, source: str) -> Sample:
-    sample = Sample(url, label, source, datetime.now(UTC).isoformat(timespec='seconds'))
+def _get(fetcher, url: str):
     try:
-        page = fetch_page(parse(url).url)
+        return fetcher(url)
     except Exception:
         logger.debug('Snapshot fetch failed for a candidate', exc_info=True)
-        page = None
+        return None
+
+
+def snapshot(url: str, label: int, source: str) -> Sample:
+    """Desktop and Turkish-mobile views of ``url`` (the second one exposes cloaking kits)."""
+    sample = Sample(url, label, source, datetime.now(UTC).isoformat(timespec='seconds'))
+    target = parse(url).url
+    page, mobile = _get(fetch_page, target), _get(fetch_mobile_page, target)
+    if mobile is not None:
+        sample.mobile_status, sample.mobile_final_url, sample.mobile_html = mobile.status, mobile.url, mobile.html
     if page is not None:
         sample.status, sample.final_url, sample.html = page.status, page.url, page.html
+    landed = page if page is not None else mobile
+    if landed is not None:
         try:
-            created = domain_created(parse(page.url).registrable)
+            created = domain_created(parse(landed.url).registrable)
             sample.created = created.isoformat() if created else None
         except Exception:
             logger.debug('RDAP lookup failed', exc_info=True)
@@ -60,6 +71,18 @@ MAX_SOURCE_SHARE = 0.4
 DOMAIN_CAP_RUN = 2
 DOMAIN_CAP_TOTAL = 8
 HARD_NEGATIVE_SOURCES = frozenset({'login'})
+
+
+def cloaked(s: Sample) -> bool:
+    """The mobile view asks for secrets that the desktop view hides (or the desktop view is dead)."""
+    return s.mobile_alive and asks_secrets(s.mobile_html) and not (s.desktop_alive and asks_secrets(s.html))
+
+
+def shot_target(s: Sample) -> tuple[str, str]:
+    """(url, browser profile) for the screenshot: the mobile view when that is what victims see."""
+    if cloaked(s) or not s.desktop_alive:
+        return s.mobile_final_url or s.url, 'mobile_tr'
+    return s.final_url or s.url, 'desktop'
 
 
 def pick(candidates: list[tuple[str, str]], known: set[str], n: int, *, shuffle: bool) -> list[tuple[str, str]]:
@@ -143,7 +166,7 @@ def run(n_phish: int, n_legit: int, *, screenshots: bool = True, store: Store | 
     if screenshots:
         live = [s for s in samples if s.alive]
         with ThreadPoolExecutor(3) as pool:
-            for s, ok in zip(live, pool.map(lambda s: screenshot(store, s.key, s.final_url or s.url), live), strict=True):
+            for s, ok in zip(live, pool.map(lambda s: screenshot(store, s.key, *shot_target(s)), live), strict=True):
                 s.screenshot = ok
     for s in samples:
         store.add(s)

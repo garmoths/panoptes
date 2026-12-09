@@ -54,10 +54,13 @@ class Scored:
 
 
 def signals_for(sample: Sample, *, learned: bool = True) -> list[Signal]:
-    page = Page(sample.final_url or sample.url, sample.status or 0, sample.html)
+    page = Page(sample.final_url or sample.url, sample.status or 0, sample.html) if sample.desktop_alive or not sample.mobile_html else None
     created = datetime.fromisoformat(sample.created) if sample.created else None
     trust = sample.source not in HARD_NEGATIVE_SOURCES
-    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust)
+    # Older samples have no mobile view: skip the cloaking comparison for them rather than guess.
+    mobile = Page(sample.mobile_final_url or sample.url, sample.mobile_status or 0, sample.mobile_html) if sample.mobile_html else None
+    _, signals, _, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
+                                          fetch_mobile=(lambda _u: mobile) if mobile else None)
     return signals
 
 

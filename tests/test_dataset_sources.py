@@ -139,6 +139,7 @@ def test_run_uses_operator_caps_from_the_store(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, 'phishing_candidates', lambda: [('https://kit.example/new', 'phishunt'), ('https://fresh.example/', 'phishunt')])
     monkeypatch.setattr(sources, 'legit_candidates', lambda: [])
     monkeypatch.setattr(collect, 'fetch_page', lambda url: None)
+    monkeypatch.setattr(collect, 'fetch_mobile_page', lambda url: None)
     monkeypatch.setattr(collect, 'domain_created', lambda reg: None)
     assert collect.run(5, 0, screenshots=False, store=store)['captured'] == 1
     assert store.cap_counts(label=1)['fresh.example'] == 1

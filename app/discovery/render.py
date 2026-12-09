@@ -1,4 +1,11 @@
-"""Disposable browser capture. No forms, downloads, websocket or private-network access."""
+"""Disposable browser capture. No forms, downloads, websocket or private-network access.
+
+Two profiles: ``desktop`` (the crawler's own identity) and ``mobile_tr``, a Turkish iPhone
+(Safari user agent, tr-TR, Istanbul time, touch, phone viewport, no ``navigator.webdriver``)
+for kits that only show themselves to mobile visitors in Turkey. Both keep every guard:
+forms cannot submit, downloads, websockets and private addresses stay blocked, and every
+request still goes through the SSRF-safe client, sent with the profile's own headers.
+"""
 import contextlib
 import json
 import sys
@@ -18,14 +25,31 @@ def detected_chromium() -> str:
         return ''
 
 
-def capture(url, token, exclusions):
+def profile_options(profile):
+    """(browser context options, request headers, extra init script) for a capture profile."""
+    if profile == 'desktop':
+        return {'user_agent': UA}, {'User-Agent': UA}, ''
+    if profile == 'mobile_tr':
+        from modules.engine.cloaking import MOBILE_HEADERS
+        ua = MOBILE_HEADERS['User-Agent']
+        options = {'user_agent': ua, 'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 3, 'is_mobile': True,
+                   'has_touch': True, 'locale': 'tr-TR', 'timezone_id': 'Europe/Istanbul'}
+        headers = {'User-Agent': ua, 'Accept-Language': MOBILE_HEADERS['Accept-Language']}
+        return options, headers, "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+    raise ValueError('Unknown capture profile')
+
+
+def capture(url, token, exclusions, profile='desktop'):
     from playwright.sync_api import sync_playwright
     if not token.isalnum() or len(token) != 32:
         raise ValueError('Invalid capture identity')
+    options, request_headers, stealth = profile_options(profile)
     with sync_playwright() as p:
         executable = get_settings().chromium_path or detected_chromium()
         browser = p.chromium.launch(headless=True, executable_path=executable or None)
-        context = browser.new_context(service_workers='block', accept_downloads=False, user_agent=UA)
+        context = browser.new_context(service_workers='block', accept_downloads=False, **options)
+        if stealth:
+            context.add_init_script(stealth)
         context.add_init_script("Object.defineProperty(window, 'RTCPeerConnection', {value: undefined}); Object.defineProperty(window, 'WebTransport', {value: undefined}); HTMLFormElement.prototype.submit = function(){}; HTMLFormElement.prototype.requestSubmit = function(){}; document.addEventListener('submit', e => e.preventDefault(), true);")
         count = 0
         total = 0
@@ -44,7 +68,7 @@ def capture(url, token, exclusions):
                 if not robots_allows(request.url):
                     return route.abort()
                 response = safe_request(request.method, request.url, timeout=3, max_bytes=500_000,
-                                        allow_redirects=False, headers={'User-Agent': UA})
+                                        allow_redirects=False, headers=request_headers)
                 total += len(response.content)
                 headers = {k: v for k, v in response.headers.items() if k.lower() not in
                            ('content-length', 'content-encoding', 'transfer-encoding', 'set-cookie')}
@@ -80,6 +104,6 @@ def capture(url, token, exclusions):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(capture(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]))))
+        print(json.dumps(capture(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else 'desktop')))
     except Exception:
         print('{}')
