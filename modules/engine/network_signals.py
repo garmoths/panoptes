@@ -334,8 +334,8 @@ def network_signals(info: NetInfo | None, *, now: datetime | None = None, t: Tar
     hosting/DNS signals: Google on Google's network is Google, not abuse of it."""
     if info is None:
         return []
-    from .brands import BRANDS
-    own = t is not None and any(t.registrable in b.domains for b in BRANDS)
+    from .url_signals import brand_owned
+    own = t is not None and brand_owned(t)
     s: list[Signal] = []
     if info.cert_first:
         try:

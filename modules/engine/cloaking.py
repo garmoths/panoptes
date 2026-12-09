@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 
 from .page_signals import CARD, SECRET, Page
 from .signals import Signal, parse
-from .url_signals import is_trusted
+from .url_signals import brand_owned, is_trusted
 
 MOBILE_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
@@ -50,6 +50,11 @@ def compare(desktop: Page | None, mobile: Page | None) -> Signal | None:
     if not usable(mobile):
         return None
     assert mobile is not None
+    if brand_owned(parse(mobile.url)):
+        # What the victim sees is the brand's own site. Its login page often blocks the desktop bot
+        # (eBay answers 403) or builds its form in script (Yahoo): the brand, not a kit hiding.
+        # The desktop URL is not checked: kits send bots to the real brand, which is the evidence.
+        return None
     if asks_secrets(mobile.html) and not (usable(desktop) and desktop is not None and asks_secrets(desktop.html)):
         return Signal('cloaking', 30, 'Sayfa bota farklı, mobil kullanıcıya farklı içerik gösteriyor: yalnızca telefondan açınca bilgi isteyen bir form çıkıyor.')
     if usable(desktop) and desktop is not None:

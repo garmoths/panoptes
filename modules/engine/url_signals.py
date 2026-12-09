@@ -51,6 +51,13 @@ def is_trusted(t: Target) -> bool:
     return t.registrable in known_good() and t.registrable not in SHARED_HOSTS and t.host not in USER_CONTENT_HOSTS
 
 
+def brand_owned(t: Target) -> bool:
+    """The host is one of a brand's own domains (core rule: a brand on its own domain is never abuse).
+    Shared hosting never counts: a page on vercel.app is not Vercel's."""
+    shared = t.registrable in SHARED_HOSTS or t.host in USER_CONTENT_HOSTS
+    return not shared and any(t.registrable in b.domains for b in BRANDS)
+
+
 def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
     """URL-only evidence. ``trust=False`` skips the trusted-list shortcut (evaluation of hard negatives)."""
     s: list[Signal] = []
@@ -69,7 +76,7 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
         return s
 
     # A brand on one of its own domains is the brand itself, trusted list or not (core rule, see brands.py).
-    own = not shared and any(t.registrable in b.domains for b in BRANDS)
+    own = brand_owned(t)
 
     # Brand named in the host but the host is not the brand's.
     host_text = host_part + '.' + (t.label if not shared else '')

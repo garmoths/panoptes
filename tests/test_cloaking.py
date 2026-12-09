@@ -53,6 +53,15 @@ def test_mobile_only_redirect_to_another_site_is_cloaking_unless_trusted():
     assert cloaking.compare(P('https://x.top/', NEWS), P('https://www.garantibbva.com.tr/', NEWS)) is None
 
 
+def test_a_brand_own_login_page_is_never_cloaking():
+    # Real false alarms: eBay answers the desktop bot 403, Yahoo builds its desktop form in script.
+    assert cloaking.compare(P('https://signin.ebay.com/signin/', '', 403), P('https://signin.ebay.com/signin/', KIT)) is None
+    assert cloaking.compare(P('https://login.yahoo.com/', DECOY), P('https://login.yahoo.com/', KIT)) is None
+    # Shared hosting is not the brand, and kits that send the desktop bot to the real brand still cloak.
+    assert cloaking.compare(P('https://x.vercel.app/', DECOY), P('https://x.vercel.app/', KIT))
+    assert cloaking.compare(P('https://www.ebay.com/', NEWS), P('https://ebay-giris.top/', KIT))
+
+
 # ── engine ───────────────────────────────────────────────────────────
 
 def test_engine_judges_the_mobile_view_when_the_page_cloaks():
