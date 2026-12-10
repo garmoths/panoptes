@@ -394,3 +394,27 @@ def test_missing_shots_retakes_only_fresh_live_samples(tmp_path):
     assert got['https://fresh-kit.top/'].screenshot and got['https://fresh-kit.top/'].visual['shot'] is not None
     assert not got['https://old-kit.top/'].screenshot, 'its page may be a takedown notice by now'
     assert collect.missing_shots(store, now=now, shoot=shoot) == 0, 'done once'
+
+
+def test_only_brand_reference_shots_of_official_domains_skip_robots(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.discovery import render
+    assert render.ignores_robots('https://www.instagram.com/accounts/login/', 'brand_ref')
+    assert not render.ignores_robots('https://www.instagram.com/accounts/login/', '')
+    assert not render.ignores_robots('https://instagram-giris.top/', 'brand_ref'), 'never for a look-alike'
+    assert not render.ignores_robots('https://x.vercel.app/', 'brand_ref'), 'never on shared hosting'
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append(argv[-1])
+        return SimpleNamespace(returncode=0, stdout='{}')
+    monkeypatch.setattr(visual.subprocess, 'run', fake_run)
+    visual.screenshot('https://kit.top/')
+    visual.screenshot('https://www.netflix.com/login', brand_ref=True)
+    assert seen == ['', 'brand_ref']
+    # Reference building asks for brand_ref shots by default.
+    calls = []
+    monkeypatch.setattr(visual, 'screenshot', lambda u, p, brand_ref=False: calls.append(brand_ref) or None)
+    dataset_visual.collect_refs(['https://www.netflix.com/login'], fetch=lambda u: None)
+    assert calls and all(calls)

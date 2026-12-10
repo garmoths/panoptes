@@ -199,12 +199,14 @@ def page_icons(page: Page, fetch: Callable[[str], bytes | None] | None = None) -
     return [h for h in (hash_image(b) for b in bodies if b) if h is not None]
 
 
-def screenshot(url: str, profile: str = 'desktop') -> bytes | None:
-    """A viewport PNG through the guarded render subprocess (no forms, downloads or websockets)."""
+def screenshot(url: str, profile: str = 'desktop', *, brand_ref: bool = False) -> bytes | None:
+    """A viewport PNG through the guarded render subprocess (no forms, downloads or websockets).
+    ``brand_ref`` lets a brand's own login page be shot despite robots.txt (see render.ignores_robots)."""
     token = uuid.uuid4().hex   # the renderer accepts only a 32-character alphanumeric identity
     with tempfile.TemporaryDirectory(prefix='panoptes-shot-') as tmp:
         try:
-            process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, token, '[]', profile],
+            process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, token, '[]', profile,
+                                      'brand_ref' if brand_ref else ''],
                                      capture_output=True, text=True, timeout=45, env={**os.environ, 'CRAWLER_DATA_DIR': tmp})
             result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
         except (subprocess.TimeoutExpired, ValueError, OSError):

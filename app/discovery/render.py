@@ -39,10 +39,22 @@ def profile_options(profile):
     raise ValueError('Unknown capture profile')
 
 
-def capture(url, token, exclusions, profile='desktop'):
+def ignores_robots(url, mode):
+    """Brand reference captures skip robots.txt, and only on a brand's own official domain: those
+    login pages refuse crawlers, and one screenshot of each is what visual matching compares with.
+    Every other guard (no forms, downloads, websockets or private addresses) still applies."""
+    if mode != 'brand_ref':
+        return False
+    from modules.engine.signals import parse
+    from modules.engine.url_signals import brand_owned
+    return brand_owned(parse(url))
+
+
+def capture(url, token, exclusions, profile='desktop', mode=''):
     from playwright.sync_api import sync_playwright
     if not token.isalnum() or len(token) != 32:
         raise ValueError('Invalid capture identity')
+    skip_robots = ignores_robots(url, mode)
     options, request_headers, stealth = profile_options(profile)
     with sync_playwright() as p:
         executable = get_settings().chromium_path or detected_chromium()
@@ -65,7 +77,7 @@ def capture(url, token, exclusions, profile='desktop'):
                     return route.abort()
                 if request.resource_type in ('media', 'websocket', 'font'):
                     return route.abort()
-                if not robots_allows(request.url):
+                if not skip_robots and not robots_allows(request.url):
                     return route.abort()
                 response = safe_request(request.method, request.url, timeout=3, max_bytes=500_000,
                                         allow_redirects=False, headers=request_headers)
@@ -104,6 +116,7 @@ def capture(url, token, exclusions, profile='desktop'):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(capture(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else 'desktop')))
+        print(json.dumps(capture(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else 'desktop',
+                                 sys.argv[5] if len(sys.argv) > 5 else '')))
     except Exception:
         print('{}')

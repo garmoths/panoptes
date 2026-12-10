@@ -77,9 +77,10 @@ def prune(refs: list[visual.Ref], legit: list[tuple[str, visual.VisualInfo]] | N
 
 
 def collect_refs(urls: list[str], *, fetch: Callable[[str], Page | None] = fetch_page,
-                 shoot: Callable[[str, str], bytes | None] = visual.screenshot,
+                 shoot: Callable[[str, str], bytes | None] | None = None,
                  fetch_image: Callable[[str], bytes | None] | None = None) -> tuple[list[visual.Ref], dict]:
     targets = [(u, b) for u in urls if (b := brand_for(u)) is not None]
+    shoot = shoot or (lambda u, profile: visual.screenshot(u, profile, brand_ref=True))
     timings: dict[str, list[float]] = {'icons': [], 'screenshot': []}
 
     def icons(item: tuple[str, Brand]) -> list[visual.Ref]:
