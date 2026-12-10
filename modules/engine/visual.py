@@ -207,7 +207,8 @@ def screenshot(url: str, profile: str = 'desktop', *, brand_ref: bool = False) -
         try:
             process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, token, '[]', profile,
                                       'brand_ref' if brand_ref else ''],
-                                     capture_output=True, text=True, timeout=45, env={**os.environ, 'CRAWLER_DATA_DIR': tmp})
+                                     capture_output=True, text=True, timeout=90 if brand_ref else 45,
+                                     env={**os.environ, 'CRAWLER_DATA_DIR': tmp})
             result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
         except (subprocess.TimeoutExpired, ValueError, OSError):
             return None

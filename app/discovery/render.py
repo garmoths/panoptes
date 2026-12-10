@@ -55,6 +55,10 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
     if not token.isalnum() or len(token) != 32:
         raise ValueError('Invalid capture identity')
     skip_robots = ignores_robots(url, mode)
+    # Big brand login pages load megabytes of script from their CDNs over many requests; the tight
+    # limits are for unknown (possibly hostile) pages, so official brand pages get roomier ones.
+    max_requests, max_total, max_item, item_timeout, max_html = \
+        (150, 30_000_000, 4_000_000, 8, 4_000_000) if skip_robots else (60, 8_000_000, 500_000, 3, 1_000_000)
     options, request_headers, stealth = profile_options(profile)
     with sync_playwright() as p:
         executable = get_settings().chromium_path or detected_chromium()
@@ -73,13 +77,13 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
                 _, host, _ = canonical_url(request.url)
                 if url.startswith('https:') and request.url.startswith('http:'):
                     return route.abort()
-                if count > 60 or total > 8_000_000 or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
+                if count > max_requests or total > max_total or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
                     return route.abort()
                 if request.resource_type in ('media', 'websocket', 'font'):
                     return route.abort()
                 if not skip_robots and not robots_allows(request.url):
                     return route.abort()
-                response = safe_request(request.method, request.url, timeout=3, max_bytes=500_000,
+                response = safe_request(request.method, request.url, timeout=item_timeout, max_bytes=max_item,
                                         allow_redirects=False, headers=request_headers)
                 total += len(response.content)
                 headers = {k: v for k, v in response.headers.items() if k.lower() not in
@@ -103,7 +107,7 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
             if any(final_host == h or final_host.endswith('.' + h) for h in exclusions):
                 return {}
             html = page.content()
-            if len(html.encode()) > 1_000_000:
+            if len(html.encode()) > max_html:
                 return {}
             screenshot = token + '.png'
             screenshot_file = Path(get_settings().crawler_data_dir) / screenshot

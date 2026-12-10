@@ -418,3 +418,11 @@ def test_only_brand_reference_shots_of_official_domains_skip_robots(monkeypatch)
     monkeypatch.setattr(visual, 'screenshot', lambda u, p, brand_ref=False: calls.append(brand_ref) or None)
     dataset_visual.collect_refs(['https://www.netflix.com/login'], fetch=lambda u: None)
     assert calls and all(calls)
+
+
+def test_brand_reference_captures_get_roomier_limits_only_on_official_domains():
+    import inspect
+
+    from app.discovery import render
+    src = inspect.getsource(render.capture)
+    assert 'if skip_robots else (60, 8_000_000, 500_000, 3, 1_000_000)' in src, 'unknown pages keep the tight limits'
