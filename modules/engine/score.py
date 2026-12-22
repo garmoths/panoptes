@@ -91,6 +91,7 @@ class Result:
     reachable: bool | None = None
     title: str = ''
     checked: list[str] = field(default_factory=list)  # engine groups that actually ran
+    url: str = ''                  # the address that was judged, as it was written
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -245,7 +246,7 @@ def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     if hits:
         risk = max(risk, min(99, 85 + 5 * len(hits)))
     return Result('url', risk, level_for(risk), [asdict(s) for s in signals], hits, t.host,
-                  None if is_trusted(t) else page is not None, page.title if page else '', checked)
+                  None if is_trusted(t) else page is not None, page.title if page else '', checked, url)
 
 
 def analyze_text(text: str, kind: str, **kw) -> Result:
@@ -266,4 +267,4 @@ def analyze_text(text: str, kind: str, **kw) -> Result:
         risk = max(risk, best.risk)
     checked = sorted({'content', 'brand', *(best.checked if best else [])})
     return Result(kind, risk, level_for(risk), signals, listed, best.target if best else '', best.reachable if best else None,
-                  best.title if best else '', checked)
+                  best.title if best else '', checked, best.url if best else '')

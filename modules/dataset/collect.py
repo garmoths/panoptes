@@ -198,8 +198,9 @@ def allocate(candidates: list[tuple[str, str]], known: set[str], n: int,
 def pick_legit(candidates: list[tuple[str, str]], known: set[str], n: int) -> list[tuple[str, str]]:
     """Hard negatives (real login pages) first, then a random draw of the rest."""
     fresh = pick(candidates, known, len(candidates), shuffle=False)
-    hard = [r for r in fresh if r[1] in HARD_NEGATIVE_SOURCES]
-    rest = [r for r in fresh if r[1] not in HARD_NEGATIVE_SOURCES]
+    first = HARD_NEGATIVE_SOURCES | {'user_report'}   # confirmed false alarms are the hardest negatives of all
+    hard = [r for r in fresh if r[1] in first]
+    rest = [r for r in fresh if r[1] not in first]
     random.shuffle(rest)
     return (hard + rest)[:n]
 

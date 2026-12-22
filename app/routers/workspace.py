@@ -51,7 +51,9 @@ def my_feedback(key: APIKey = Depends(resolve_api_key), db: Session = Depends(ge
 @router.get('/admin/feedback')
 def pending_feedback(key: APIKey = Depends(require_admin), db: Session = Depends(get_db)):
     return {'data': [{'id': r.id, 'report_id': r.report_id, 'url': r.url, 'expected_verdict': r.expected_verdict,
-                      'reason': r.reason, 'status': r.status} for r in db.query(AnalysisFeedback).filter_by(status='pending').limit(100)]}
+                      'reason': r.reason, 'status': r.status, 'risk': r.risk, 'votes': r.votes,
+                      'public': r.user_id is None} for r in db.query(AnalysisFeedback).filter_by(status='pending')
+                     .order_by(AnalysisFeedback.votes.desc(), AnalysisFeedback.id).limit(100)]}
 
 
 @router.patch('/admin/feedback/{feedback_id}')

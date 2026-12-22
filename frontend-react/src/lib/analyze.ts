@@ -23,12 +23,14 @@ export interface Verdict {
   listedIn: string[]
   checked: Group[]
   target: string
+  /** The judged address, as written; '' when the message has no link. */
+  url: string
   reachable: boolean | null
 }
 
 export interface CheckResponse {
   kind: InputKind; risk: number; level: Exclude<Level, 'unknown'>; signals: Signal[]
-  listed_in: string[]; target: string; reachable: boolean | null; title: string; checked: Group[]
+  listed_in: string[]; target: string; url?: string; reachable: boolean | null; title: string; checked: Group[]
 }
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api/v2'
@@ -57,7 +59,7 @@ export function toVerdict(d: CheckResponse): Verdict {
     kind: d.kind, level, risk: d.risk, headline: HEADLINES[level],
     reasons: d.signals.filter(s => s.weight > 0).map(s => s.reason).slice(0, 6),
     reassurances: d.signals.filter(s => s.weight < 0).map(s => s.reason),
-    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, reachable: d.reachable,
+    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, url: d.url ?? '', reachable: d.reachable,
   }
 }
 
@@ -76,6 +78,23 @@ export async function analyze(text: string, signal?: AbortSignal): Promise<Verdi
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.trim() }),
   })
   return toVerdict(await parse<CheckResponse>(r))
+}
+
+export type Claim = 'safe' | 'dangerous'
+
+/** Which corrections make sense: a red verdict can only be a false alarm, a green one only a miss. */
+export function claimsFor(v: Verdict): Claim[] {
+  if (!v.url) return []
+  return v.level === 'danger' ? ['safe'] : v.level === 'suspicious' ? ['safe', 'dangerous'] : ['dangerous']
+}
+
+/** Report a wrong verdict. Only the address leaves the page, never the pasted message. */
+export async function sendFeedback(v: Verdict, claim: Claim): Promise<void> {
+  // Tokens and names live in the query string; the server drops it too.
+  await parse(await fetch(`${API}/check/feedback`, {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: v.url.split(/[?#]/)[0], verdict: claim, risk: v.risk }),
+  }))
 }
 
 /** Total entries across the mirrored public feeds. */

@@ -1,10 +1,12 @@
 """One endpoint for everything the UI checks: paste a link, SMS or e-mail."""
 from datetime import datetime
 
-from fastapi import APIRouter, Query
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from . import analyze, feeds
+from . import analyze, feeds, feedback
 
 router = APIRouter(tags=['check'])
 
@@ -27,6 +29,7 @@ class CheckResponse(BaseModel):
     signals: list[SignalOut] = Field(description='Evidence behind the score, strongest first')
     listed_in: list[str] = Field(description='Public phishing feeds that also list this URL (confirmation)')
     target: str = Field(description='Host that was judged, after redirects')
+    url: str = Field(default='', description='The judged address as written in the input; for a message, its riskiest link')
     reachable: bool | None = None
     title: str = ''
     checked: list[str] = Field(description='Engine groups that ran (a group missing here was not evaluated)')
@@ -41,6 +44,29 @@ def check(body: CheckRequest) -> dict:
 @router.get('/feeds', summary='Mirrored public phishing feeds and their sizes')
 def feed_sizes() -> dict:
     return {'feeds': feeds.sizes()}
+
+
+class FeedbackIn(BaseModel):
+    url: str = Field(min_length=4, max_length=2048, description='The address that was judged. Query string and fragment are dropped.')
+    verdict: Literal['safe', 'dangerous'] = Field(description='What the user says it really is')
+    risk: int | None = Field(default=None, ge=0, le=100, description='The score being disputed')
+
+
+class FeedbackOut(BaseModel):
+    status: str = Field(description="'received', also when the same report was already sent")
+
+
+@router.post('/feedback', response_model=FeedbackOut, status_code=202, summary='Report a wrong verdict (no account)')
+def report_verdict(body: FeedbackIn, request: Request) -> dict:
+    """Stores the address only, never the message it came in. Nothing changes until an admin approves it."""
+    client = request.client.host if request.client else 'unknown'
+    try:
+        feedback.submit(body.url, body.verdict, body.risk, client)
+    except feedback.NotReportable as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except feedback.TooMany as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return {'status': 'received'}
 
 
 class RecentOut(BaseModel):

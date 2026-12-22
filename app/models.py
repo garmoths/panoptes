@@ -285,13 +285,16 @@ class EventOutbox(Base):
 class AnalysisFeedback(Base):
     __tablename__ = 'analysis_feedback'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('users.id'), index=True, nullable=False)
+    #: None for a report sent from the public page, which needs no account.
+    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('users.id'), index=True, nullable=True)
     report_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('user_reports.id'), nullable=True)
     url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     expected_verdict: Mapped[str] = mapped_column(String(30), nullable=False)
     reason: Mapped[str] = mapped_column(String(2000), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default='pending', nullable=False)
     review_note: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    risk: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    votes: Mapped[int] = mapped_column(Integer, default=1, server_default='1', nullable=False)
     created_at: Mapped[datetime | None] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
 

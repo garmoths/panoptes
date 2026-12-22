@@ -14,7 +14,7 @@ const STEPS = [
 ]
 
 const FAQ = [
-  { q: 'Yapıştırdığım metin kaydediliyor mu?', a: 'Hayır. Metin yalnızca incelenir ve saklanmaz. Hız için sadece alan adlarının kayıt bilgisi önbelleğe alınır.' },
+  { q: 'Yapıştırdığım metin kaydediliyor mu?', a: 'Hayır. Metin yalnızca incelenir ve saklanmaz. Yanlış bir sonucu bildirirsen sadece incelenen adres kaydedilir. Hız için sadece alan adlarının kayıt bilgisi önbelleğe alınır.' },
   { q: 'Linke tıklamadan nasıl inceliyor?', a: 'Sayfayı senin yerine Panoptes\'in sunucusu açar. Senin tarayıcın şüpheli siteye hiç bağlanmaz.' },
   { q: 'Ne kadar güvenebilirim?', a: 'Hiçbir araç kusursuz değildir. Panoptes her kararın gerekçesini gösterir; şüphen sürüyorsa kurumu resmî uygulamasından ya da bilinen numarasından doğrula.' },
   { q: 'Kurumum kullanabilir mi?', a: 'Evet. Kendi sunucunuza kurup API ile kendi sistemlerinize bağlayabilirsiniz. Belgeler /docs adresinde.' },

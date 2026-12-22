@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
 import { analyze, detectKind, type InputKind, type Verdict } from './lib/analyze'
+import Feedback from './Feedback'
 import Sections from './Sections'
 import Wordmark from './Wordmark'
 
@@ -184,6 +185,7 @@ export default function App() {
                     ? 'Yine de emin değilsen kurumu resmî uygulamasından ya da bilinen numarasından doğrula.'
                     : 'Bağlantıya tıklama, bilgi girme. Kurumu resmî kanalından ara; bilgi paylaştıysan şifreni hemen değiştir.'}
                 </p>
+                <Feedback verdict={result} />
               </article>
             )}
           </div>

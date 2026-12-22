@@ -171,6 +171,11 @@ h1, .lede { transition: font-size .35s ease, opacity .25s ease; }
 .verdict ul { margin-top: 8px; padding-left: 18px; color: var(--soft); font-size: 14px; line-height: 1.5; display: grid; gap: 5px; }
 .advice { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ffffff14; font-size: 14px; line-height: 1.5; color: var(--soft); }
 
+.feedback { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-height: 30px; }
+.feedback button { background: none; border: 1px solid #2c2c32; border-radius: 999px; padding: 4px 12px; color: var(--soft); transition: color .15s, border-color .15s; }
+.feedback button:hover:not(:disabled) { color: var(--fg); border-color: #4a4a52; }
+.feedback button:disabled { color: var(--faint); cursor: default; }
+
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
 /* ── Stage ───────────────────────────────────────── */

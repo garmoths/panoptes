@@ -14,7 +14,10 @@ Phishing, newest first, per source:
 Dataset-only sources are deliberately not used by the engine's "listed in" check:
 a list that labels the training data must not also confirm verdicts in evaluation.
 
-Legitimate: popular Turkish sites, Tranco ranks 500-5000 minus the engine's trusted
+  * ``user_report``: addresses reported on the public page that an admin approved.
+    Unreviewed reports never get here.
+
+Legitimate: approved false-alarm reports (``user_report``), popular Turkish sites, Tranco ranks 500-5000 minus the engine's trusted
 list (so the whitelist cannot inflate results) and hand-checked login / payment
 pages (``data/login_pages.txt``), the hard negatives behind most false alarms.
 """
@@ -174,6 +177,21 @@ def usom() -> list[str]:
     return out
 
 
+def user_reports(verdict: str) -> list[str]:
+    """Addresses an admin approved from user feedback; ``verdict`` is what the reporter said: dangerous | safe."""
+    from app.database import SessionLocal
+    from app.models import AnalysisFeedback
+    try:
+        with SessionLocal() as db:
+            rows = (db.query(AnalysisFeedback.url)
+                    .filter_by(status='resolved', expected_verdict=verdict).filter(AnalysisFeedback.url.isnot(None))
+                    .order_by(AnalysisFeedback.id.desc()).limit(2000).all())
+    except Exception:
+        logger.warning('Approved user reports are unavailable', exc_info=True)
+        return []
+    return [u for (raw,) in rows if (u := as_url(raw))]
+
+
 @dataclass(frozen=True)
 class Source:
     name: str
@@ -187,6 +205,7 @@ def phishing_sources() -> list[Source]:
         Source('phishunt', phishunt),
         Source('phishing_database', phishing_database),
         Source('phishstats', phishstats),
+        Source('user_report', lambda: user_reports('dangerous')),
         Source('usom', usom, lambda: get_settings().dataset_usom),
     ]
 
@@ -243,4 +262,4 @@ def legit_candidates() -> list[tuple[str, str]]:
     good = known_good()
     ranked = [('https://' + d, 'tranco') for d in _tranco_domains() if parse(d).registrable not in good]
     # Hard negatives first: they are few, stable and the reason false alarms happen.
-    return [(u, 'login') for u in login_pages()] + [('https://' + d, 'turkish') for d in TURKISH] + ranked
+    return [(u, 'user_report') for u in user_reports('safe')] + [(u, 'login') for u in login_pages()] + [('https://' + d, 'turkish') for d in TURKISH] + ranked
