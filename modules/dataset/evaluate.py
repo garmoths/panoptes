@@ -8,12 +8,14 @@ half (what training may look at) and a held-out half (what we report).
 import hashlib
 import json
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from modules.engine import kits as engine_kits
 from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
+from modules.engine import source_match as engine_source
 from modules.engine import visual as engine_visual
 from modules.engine.features import extract as extract_features
 from modules.engine.kits import KitIndex
@@ -155,19 +157,32 @@ def tuning_visuals(samples: list[Sample]) -> list:
     return learn([s for s in samples if not held_out(s.url)])
 
 
+def tuning_sources(samples: list[Sample]) -> list:
+    """Known phishing sources from the tuning half only (the file would leak held-out pages)."""
+    from .source_match import build
+    return build([s for s in samples if not held_out(s.url)])
+
+
+@contextmanager
+def learned_from_tuning(samples: list[Sample]):
+    """Everything the engine learns from samples, learned from the tuning half only."""
+    with engine_kits.using(tuning_kits(samples)), engine_net.using_risky(*tuning_networks(samples)), \
+            engine_visual.using(tuning_visuals(samples)), engine_source.using(tuning_sources(samples)):
+        yield
+
+
 def run(store: Store | None = None, *, record: bool = True) -> dict:
     from . import kits
     store = store or Store()
     samples = usable(store)
-    kit_index = tuning_kits(samples)
-    clone_looks = tuning_visuals(samples)
-    with engine_kits.using(kit_index), engine_net.using_risky(*tuning_networks(samples)), engine_visual.using(clone_looks):
+    with learned_from_tuning(samples):
         rows = score_all(samples)
+        kit_index, clone_looks, known_sources = engine_kits.index(), engine_visual.learned(), len(engine_source.index())
     held = [s for s in samples if held_out(s.url)]
     result = {'at': datetime.now(UTC).isoformat(timespec='seconds'), 'samples': len(samples),
               'takedowns_skipped': sum(1 for s in store.load() if s.label == 1 and is_takedown(s)), **report(rows),
               'kits': {'learned_from': 'tune', 'kits': len(kit_index.kits), 'held_out': kits.coverage(held, kit_index).as_dict()},
-              'visual_clone_looks': len(clone_looks)}
+              'visual_clone_looks': len(clone_looks), 'known_sources': known_sources}
     from .loop import drift
     result['drift'] = drift(result, store.history(60))
     if record:

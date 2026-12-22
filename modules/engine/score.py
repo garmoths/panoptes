@@ -28,6 +28,7 @@ from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, investment_signals, page_signals
 from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
+from .source_match import source_signals
 from .text_signals import text_signals
 from .url_signals import SHORTENERS, brand_owned, is_trusted, url_signals
 from .visual import VisualInfo, hash_image, live_visual, visual_signals
@@ -160,7 +161,8 @@ def _content_signals(t: Target, page: Page) -> list[Signal]:
     if brand_owned(t):
         # Core rule: a brand's own login or card page asking for a login or a card is the brand.
         found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]
-    return found + kits.kit_signals(page.html, page.url)
+    # An exact kit match says the same as a similar source, only surer: count one of them.
+    return found + (kits.kit_signals(page.html, page.url) or source_signals(t, page.html))
 
 
 #: Where kits send scanners and unwanted visitors: a site nobody would doubt.

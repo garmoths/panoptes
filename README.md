@@ -46,6 +46,7 @@ Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signa
 - **E-mail sender**: a brand in the From name on a foreign address, SPF/DKIM/DMARC as the receiving server recorded them, Reply-To going elsewhere. A pass never lowers the score.
 - **Domain age** from RDAP, no WHOIS key needed.
 - **Phishing kits**: DOM, asset, form and exfiltration fingerprints shared by many phishing sites and never seen on a legitimate one (`dataset-kits`).
+- **Source-code similarity**: a page whose HTML structure is at least 70% the same as a known phishing page or a brand's real login page, even after edits or translation; site-builder themes are left out (`dataset-kits`).
 - **Cloaking**: a second fetch as a Turkish iPhone; a page that hides its login form from desktop visitors is judged on what the victim sees.
 - **Infrastructure**: first TLS certificate (Certificate Transparency), bulk certificates, hosting networks and DNS providers that serve phishing far more often than real sites, free/dynamic DNS. A brand on its own network is never counted against it.
 - **Guarded browser**: a link the other signals leave undecided is opened as a Turkish phone in a throwaway headless Chromium (no form submits, downloads, websockets or private addresses). The engine then judges the page after its scripts ran, where it redirected, and the words visible in its screenshot (OCR). In our dataset 46% of live phishing pages are nearly empty before their scripts run. It adds a few seconds and up to about 8 MB per link; `VISUAL_SCREENSHOTS=false` turns it off, and it is skipped when no Chromium is found. robots.txt is not consulted for this one page, because a person asked for it; the crawler and dataset collection always obey it. CAPTCHAs and bot walls are not bypassed.
@@ -58,12 +59,12 @@ The score comes first. A listing in a public feed (or a URL an operator confirme
 ## Accuracy
 
 <!-- accuracy:start -->
-Measured with `python -m app.cli dataset-eval` on 447 reachable pages of the dataset on 2026-12-09. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
+Measured with `python -m app.cli dataset-eval` on 447 reachable pages of the dataset on 2026-12-22. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
 
 | Threshold | Detection | False positives |
 |---|---|---|
-| "suspicious" or worse (risk ≥ 30) | **93%** | 3.2% |
-| "dangerous" (risk ≥ 60) | 83% | 1.1% |
+| "suspicious" or worse (risk ≥ 30) | **96%** | 3.2% |
+| "dangerous" (risk ≥ 60) | 80% | 1.1% |
 
 Held-out half: 122 phishing / 94 legitimate pages.
 <!-- accuracy:end -->

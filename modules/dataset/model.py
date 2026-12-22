@@ -21,10 +21,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-from modules.engine import kits as engine_kits
 from modules.engine import model as engine_model
-from modules.engine import network_signals as engine_net
-from modules.engine import visual as engine_visual
 from modules.engine.model import Model
 
 from . import evaluate
@@ -182,8 +179,7 @@ def evaluate_model(m: Model, rows: list[Row]) -> dict:
 
 def rows_for(samples: list[Sample]) -> list[Row]:
     # Kits and risky networks from the tuning half only, exactly like evaluation.
-    with engine_kits.using(evaluate.tuning_kits(samples)), engine_net.using_risky(*evaluate.tuning_networks(samples)), \
-            engine_visual.using(evaluate.tuning_visuals(samples)):
+    with evaluate.learned_from_tuning(samples):
         return [Row(s, *evaluate.features_for(s)) for s in samples]
 
 

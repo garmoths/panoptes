@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from modules.engine import kits as engine_kits
+from modules.engine import source_match as engine_source
 from modules.engine.kits import Kit, KitIndex
 
 from .sources import cap_key
@@ -41,8 +42,15 @@ def _tokens(sample: Sample) -> list[str]:
     return engine_kits.fingerprint(sample.html, sample.final_url or sample.url)
 
 
+def _own_tokens(sample: Sample) -> list[str]:
+    """Tokens that can mark a kit. On a site-builder page (Blogger, Weebly...) the skeleton and the theme
+    files belong to the builder and are on every honest site it hosts; only the form and where it reports count."""
+    tokens = _tokens(sample)
+    return [t for t in tokens if t.startswith(('form:', 'exfil:'))] if engine_source.is_template(sample.html) else tokens
+
+
 def build(samples: list[Sample]) -> KitIndex:
-    tokens = {id(s): _tokens(s) for s in samples}
+    tokens = {id(s): _own_tokens(s) if s.label == 1 else _tokens(s) for s in samples}
     operators: dict[str, set[str]] = defaultdict(set)
     in_legit: set[str] = set()
     for s in samples:
@@ -90,13 +98,17 @@ def coverage(samples: list[Sample], kit_index: KitIndex) -> Coverage:
                     len(legit), sum(kit_index.match(_tokens(s)) is not None for s in legit))
 
 
-def build_and_save(store: Store | None = None) -> dict:
-    """Rebuild data/engine/kits.json from every usable sample; the engine picks it up at once."""
-    from . import evaluate
+def build_and_save(store: Store | None = None, *, brand_sources: bool = False) -> dict:
+    """Rebuild kits.json and source_index.json from every usable sample; the engine picks them up at once."""
+    from . import evaluate, source_match
     samples = evaluate.usable(store or Store())
     kit_index = build(samples)
     engine_kits.KITS_FILE.parent.mkdir(parents=True, exist_ok=True)
     engine_kits.KITS_FILE.write_text(kit_index.to_json(), encoding='utf-8')
-    return {'kits': len(kit_index.kits), 'coverage': coverage(samples, kit_index).as_dict(),
+    sources = source_match.build(samples)
+    engine_source.INDEX_FILE.write_text(engine_source.dump(sources), encoding='utf-8')
+    if brand_sources:
+        engine_source.BRAND_FILE.write_text(engine_source.dump(source_match.brand_pages(samples)), encoding='utf-8')
+    return {'kits': len(kit_index.kits), 'known_sources': len(sources), 'coverage': coverage(samples, kit_index).as_dict(),
             'largest': [{'id': k.id, 'sites': k.sites, 'tokens': len(k.tokens)} for k in kit_index.kits[:10]],
             'file': str(engine_kits.KITS_FILE)}

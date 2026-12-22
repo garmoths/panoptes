@@ -56,7 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     st = commands.add_parser('dataset-stats', help='print dataset sample counts, daily intake, sources and evaluation history')
     st.add_argument('--days', type=int, default=30, help='days of daily intake to show')
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
-    commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
+    dk = commands.add_parser('dataset-kits', help='rebuild the phishing-kit and source-code indexes (data/engine/kits.json, source_index.json)')
+    dk.add_argument('--brand-sources', action='store_true', help='also rebuild the brand login pages shipped with the engine')
     commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
     commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
     commands.add_parser('telegram-bot', help='run the Telegram bot alone (./run.sh starts it by itself; needs TELEGRAM_BOT_TOKEN)')
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps(evaluate.run(), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'dataset-kits':
         from modules.dataset import kits
-        sys.stdout.write(json.dumps(kits.build_and_save(), indent=2, ensure_ascii=False) + '\n')
+        sys.stdout.write(json.dumps(kits.build_and_save(brand_sources=args.brand_sources), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'network-update':
         from modules.engine import network_signals
         sys.stdout.write(f'{network_signals.update_asn_table()} IP aralığı yüklendi: {network_signals.ASN_TABLE}\n')

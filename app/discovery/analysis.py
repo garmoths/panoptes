@@ -95,7 +95,8 @@ def extract(html, url):
             'links': list(dict.fromkeys(links))[:100], 'scripts': sorted(set(scripts))[:100],
             'script_hashes': sorted(set(fingerprints))[:50], 'trackers': trackers,
             'favicon_url': favicon, 'content_hash': hashlib.sha256(html.encode()).hexdigest(),
-            'has_iframe': bool(soup.find('iframe')), 'text_length': len(text), 'kit': known_kit(html, url)}
+            'has_iframe': bool(soup.find('iframe')), 'text_length': len(text), 'kit': known_kit(html, url),
+            'source_match': known_source(html, url)}
 
 
 def known_kit(html, url):
@@ -103,6 +104,15 @@ def known_kit(html, url):
     from modules.engine import kits
     kit = kits.index().match(kits.fingerprint(html, url))
     return {'id': kit.id, 'sites': kit.sites} if kit else None
+
+
+def known_source(html, url):
+    """The known phishing or brand login page whose source code this page repeats (source_match.py), or None."""
+    from modules.engine import source_match
+    from modules.engine.signals import parse
+    from modules.engine.url_signals import brand_owned
+    found = None if brand_owned(parse(url)) else source_match.match(html)
+    return {'brand': found[0].brand, 'sites': found[0].sites, 'similarity': round(found[1], 2)} if found else None
 
 
 def assess(features, *, http_status=200, truncated=False, rendered=False, live=True):
@@ -125,6 +135,10 @@ def assess(features, *, http_status=200, truncated=False, rendered=False, live=T
         add('idn', 'address', 10, 'Uluslararası alan adı kullanılıyor; benzer görünen karakterleri inceleyin.')
     if features.get('kit'):
         add('kit_match', 'kit', 35, f"Sayfa, {features['kit']['sites']} oltalama sitesinde görülen bilinen bir kitle kurulmuş.")
+    elif features.get('source_match'):
+        found = features['source_match']
+        what = f"gerçek {found['brand']} giriş sayfasıyla" if found['brand'] else 'bilinen bir oltalama sayfasıyla'
+        add('source_match', 'kit', 30, f"Kaynak kodu {what} %{min(99, int(found['similarity'] * 100))} aynı.")
     caps = {'identity': 35, 'collection': 35, 'address': 10, 'kit': 35}
     score = sum(min(cap, sum(e['weight'] for e in evidence if e['group'] == group)) for group, cap in caps.items())
     available = 200 <= http_status < 300 and features['text_length'] > 0
