@@ -393,6 +393,8 @@ def test_only_brand_reference_shots_of_official_domains_skip_robots(monkeypatch)
     from app.discovery import render
     assert render.ignores_robots('https://www.instagram.com/accounts/login/', 'brand_ref')
     assert not render.ignores_robots('https://www.instagram.com/accounts/login/', '')
+    assert render.ignores_robots('https://instagram-giris.top/', 'user_check'), 'a person asked for this one page'
+    assert not render.ignores_robots('https://instagram-giris.top/', ''), 'crawling obeys robots.txt'
     assert not render.ignores_robots('https://instagram-giris.top/', 'brand_ref'), 'never for a look-alike'
     assert not render.ignores_robots('https://x.vercel.app/', 'brand_ref'), 'never on shared hosting'
     seen = []
@@ -416,4 +418,5 @@ def test_brand_reference_captures_get_roomier_limits_only_on_official_domains():
 
     from app.discovery import render
     src = inspect.getsource(render.capture)
-    assert 'if skip_robots else (60, 8_000_000, 500_000, 3, 1_000_000)' in src, 'unknown pages keep the tight limits'
+    assert "roomy = skip_robots and mode == 'brand_ref'" in src
+    assert 'if roomy else (60, 8_000_000, 500_000, 3, 1_000_000)' in src, 'unknown pages, user checks included, keep the tight limits'

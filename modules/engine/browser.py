@@ -86,7 +86,7 @@ def live_browser(url: str) -> Rendered | None:
     if not get_settings().visual_screenshots or not _slots.acquire(timeout=SLOT_WAIT):
         return None
     try:
-        seen = render(url, timeout=20)
+        seen = render(url, mode='user_check', timeout=20)
         if seen is not None:
             seen.text = _words(seen.shot)
         return seen

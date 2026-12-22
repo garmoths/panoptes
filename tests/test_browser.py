@@ -89,11 +89,11 @@ def test_one_capture_reads_robots_once_per_site():
 
 def test_live_browser_can_be_switched_off(monkeypatch):
     opened = []
-    monkeypatch.setattr(browser, 'render', lambda url, **kw: opened.append(url) or Rendered(url, '<p>x</p>'))
+    monkeypatch.setattr(browser, 'render', lambda url, **kw: opened.append((url, kw['mode'])) or Rendered(url, '<p>x</p>'))
     monkeypatch.setenv('VISUAL_SCREENSHOTS', 'false')
     assert browser.live_browser('https://kit.top/') is None and opened == []
     monkeypatch.setenv('VISUAL_SCREENSHOTS', 'true')
-    assert browser.live_browser('https://kit.top/').html == '<p>x</p>' and opened == ['https://kit.top/']
+    assert browser.live_browser('https://kit.top/').html == '<p>x</p>' and opened == [('https://kit.top/', 'user_check')]
 
 
 BAIT = 'https://app-service-check-rinnovi.ornek.art/Mylogin/45cc037b5fc46a93c1'

@@ -41,9 +41,16 @@ def profile_options(profile):
 
 
 def ignores_robots(url, mode):
-    """Brand reference captures skip robots.txt, and only on a brand's own official domain: those
-    login pages refuse crawlers, and one screenshot of each is what visual matching compares with.
+    """Two captures skip robots.txt; crawling and dataset collection always obey it.
+
+    * ``user_check``: one page a person asked us to check. Like a browser, this is a visit on their
+      behalf, and otherwise a single line in robots.txt would hide a phishing kit from the check.
+    * ``brand_ref``: only on a brand's own official domain. Those login pages refuse crawlers, and
+      one screenshot of each is what visual matching compares with.
+
     Every other guard (no forms, downloads, websockets or private addresses) still applies."""
+    if mode == 'user_check':
+        return True
     if mode != 'brand_ref':
         return False
     from modules.engine.signals import parse
@@ -56,10 +63,11 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
     if not token.isalnum() or len(token) != 32:
         raise ValueError('Invalid capture identity')
     skip_robots = ignores_robots(url, mode)
+    roomy = skip_robots and mode == 'brand_ref'
     # Big brand login pages load megabytes of script from their CDNs over many requests; the tight
     # limits are for unknown (possibly hostile) pages, so official brand pages get roomier ones.
     max_requests, max_total, max_item, item_timeout, max_html = \
-        (150, 30_000_000, 4_000_000, 8, 4_000_000) if skip_robots else (60, 8_000_000, 500_000, 3, 1_000_000)
+        (150, 30_000_000, 4_000_000, 8, 4_000_000) if roomy else (60, 8_000_000, 500_000, 3, 1_000_000)
     options, request_headers, stealth = profile_options(profile)
     with sync_playwright() as p:
         executable = get_settings().chromium_path or detected_chromium()
@@ -71,7 +79,7 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
         count = 0
         total = 0
         # Heavy pages: stop loading more after a while and judge what has arrived, instead of losing the page.
-        deadline = time.monotonic() + (60 if skip_robots else 10)
+        deadline = time.monotonic() + (60 if roomy else 10)
         robots_files = {}
         def robots_get(address, **kw):
             # One robots.txt per site and capture, not one per image and script.
