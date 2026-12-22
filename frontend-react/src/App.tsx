@@ -254,7 +254,7 @@ export default function App() {
         </section>
 
         <Suspense fallback={<div className="stage" />}>
-          <CoinStage phase={phase} subject={subjectFor(text, file)} picture={file && !isMail(file) ? file : null} verdict={result} />
+          <CoinStage phase={phase} subject={subjectFor(text, file)} hint={empty ? null : subjectFor(text, file)} picture={file && !isMail(file) ? file : null} verdict={result} />
         </Suspense>
       </main>
 

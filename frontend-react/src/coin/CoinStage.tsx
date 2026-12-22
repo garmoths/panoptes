@@ -3,9 +3,9 @@ import type { Verdict } from '../lib/analyze'
 import type { Subject } from '../lib/subject'
 import { CoinEngine, type Phase } from './engine'
 
-interface Props { phase: Phase; subject: Subject; picture: Blob | null; verdict?: Verdict | null }
+interface Props { phase: Phase; subject: Subject; hint: Subject | null; picture: Blob | null; verdict?: Verdict | null }
 
-export default function CoinStage({ phase, subject, picture, verdict }: Props) {
+export default function CoinStage({ phase, subject, hint, picture, verdict }: Props) {
   const level = verdict?.level
   const risk = verdict?.risk
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -26,6 +26,7 @@ export default function CoinStage({ phase, subject, picture, verdict }: Props) {
   }, [])
 
   useEffect(() => { engine.current?.setPhase(phase, subject, level, risk) }, [phase, subject, level, risk])
+  useEffect(() => { engine.current?.setHint(hint) }, [hint])
   useEffect(() => { engine.current?.setPicture(picture) }, [picture])
 
   return (

@@ -1,7 +1,8 @@
 /**
- * The scene on the right. At rest it is a still, studio-lit coin: nothing turns
- * on its own, it only leans toward the mouse. A scan turns the coin once and,
- * edge-on, swaps it for the thing being checked (see lib/subject.ts): chain
+ * The scene on the right. At rest the coin does not turn: its eye follows the
+ * mouse and blinks, light drifts over the relief, and small versions of what can
+ * be checked wait around it. The one matching the text being typed steps forward.
+ * A scan flies it to the centre, turns the coin once and, edge-on, swaps it for the thing being checked (see lib/subject.ts): chain
  * links, a message bubble, an envelope, a parcel, a bank card, or the user's own
  * picture. A scanner bar sweeps that object while gyro rings and metal debris
  * circle it. The verdict turns it back into the coin, struck with the score.
@@ -14,13 +15,13 @@ import {
   BoxGeometry, CapsuleGeometry, Color, Curve, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group,
   HalfFloatType, InstancedMesh, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, ShaderMaterial, Shape, SpotLight,
-  SRGBColorSpace, TetrahedronGeometry, TorusGeometry, TubeGeometry, Vector3, WebGLRenderer, WebGLRenderTarget,
+  SphereGeometry, SRGBColorSpace, TetrahedronGeometry, TorusGeometry, TubeGeometry, Vector3, WebGLRenderer, WebGLRenderTarget,
   type CanvasTexture, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Level } from '../lib/analyze'
 import type { Subject } from '../lib/subject'
-import { backFace, bankCard, edge, frontFace, parcelLabel, picture, roughness, type Face } from './textures'
+import { backFace, bankCard, edge, frontFace, halo, iris, parcelLabel, picture, roughness, type Face } from './textures'
 
 export type Phase = 'idle' | 'scanning' | 'result'
 
@@ -35,6 +36,17 @@ const TINT: Record<Level | 'idle', [number, number, number]> = {
 const RADIUS = 1.45
 const HALF_DEPTH = 0.08
 const TAU = Math.PI * 2
+/** The coin is smaller at rest, to leave room for the things around it. */
+const REST_SCALE = 0.8
+
+/** Where each small object waits: angle on the ellipse, size, and a fixed pose. */
+const WAITING: { name: Subject; angle: number; size: number; pose: [number, number, number] }[] = [
+  { name: 'message', angle: 1.98, size: 0.24, pose: [0.1, 0.45, 0.06] },
+  { name: 'mail', angle: 0.88, size: 0.24, pose: [0.15, -0.5, -0.1] },
+  { name: 'card', angle: -0.62, size: 0.23, pose: [0.12, -0.3, 0.16] },
+  { name: 'parcel', angle: -1.85, size: 0.27, pose: [0, 0, 0] },
+  { name: 'link', angle: 3.5, size: 0.24, pose: [0, 0.3, 0] },
+]
 const CAMERA_Z = 8
 
 const VERT = /* glsl */`
@@ -215,7 +227,7 @@ function studio() {
   panel(0.7, 8, 12, 6, 0, -1)
   // Behind the camera, high: flat faces fall off from light to dark instead of reading as one grey.
   panel(7, 2.6, 1.5, -1, 3.6, 7.5)
-  panel(13, 4, 0.95, 1.2, 0, 8)
+  panel(20, 5, 0.95, 0, 0, 8)
   panel(12, 12, 0.12, 0, -6, 0)
   return room
 }
@@ -263,6 +275,16 @@ export class CoinEngine {
   private inspectTime = 0
   private sweep = 0
   private around = 0
+  private rest = 1
+  private sway = 1
+  private waiting: { name: Subject; body: Group; home: Vector3; size: number; grow: number; fly: number }[] = []
+  /** What the typed text looks like, before any scan. */
+  private hint: Subject | null = null
+  private subject: Subject = 'coin'
+  private eye!: Mesh
+  private gaze = { x: 0, y: 0 }
+  private nextBlink = 3
+  private glints: Mesh[] = []
   private lens = 0
   private angularSpeed = 0
   private glitch = 0
@@ -312,12 +334,13 @@ export class CoinEngine {
     const metal = { metalness: 1, roughness: 0.34, roughnessMap: rough, envMapIntensity: 1 }
     const dark = () => new MeshStandardMaterial({ metalness: 1, roughness: 0.42, color: 0x4a4a50 })
     const bright = () => new MeshStandardMaterial({ metalness: 1, roughness: 0.2, color: 0xf2f2f5 })
-    const front = frontFace(), back = backFace(), side = edge(), bank = bankCard(), label = parcelLabel()
-    this.textures.push(side, rough, ...[front, back, bank, label].flatMap(f => [f.map, f.bump]))
+    const front = frontFace(false), stamp = frontFace(true), pupil = iris(), glow = halo(), back = backFace(), side = edge(), bank = bankCard(), label = parcelLabel()
+    this.textures.push(side, rough, pupil, glow, ...[front, stamp, back, bank, label].flatMap(f => [f.map, f.bump]))
 
     // The coin. Its edge is bevelled, so the rim catches a line of light.
     this.back = new MeshStandardMaterial({ ...metal, map: back.map, bumpMap: back.bump, bumpScale: 3.2 })
     const frontMat = new MeshStandardMaterial({ ...metal, map: front.map, bumpMap: front.bump, bumpScale: 3.2 })
+    const stampMat = new MeshStandardMaterial({ ...metal, map: stamp.map, bumpMap: stamp.bump, bumpScale: 3.2 })
     const coinGeo = new CylinderGeometry(RADIUS, RADIUS, HALF_DEPTH * 2, 180, 1)
     coinGeo.rotateX(Math.PI / 2)
     const coin = new Group()
@@ -327,6 +350,12 @@ export class CoinEngine {
       lip.position.z = z
       coin.add(lip)
     }
+
+    // A domed iris on the engraved eye; it moves, the coin does not.
+    this.eye = new Mesh(new SphereGeometry(0.235, 48, 32).rotateX(Math.PI / 2), new MeshStandardMaterial({ metalness: 0.85, roughness: 0.22, map: pupil }))
+    this.eye.position.z = HALF_DEPTH - 0.01
+    this.eye.scale.z = 0.4
+    coin.add(this.eye)
 
     const extrude = (shape: Shape, depth: number, bevel = 0.03) => {
       const geo = new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 24 })
@@ -373,7 +402,7 @@ export class CoinEngine {
       fold.rotation.z = i * -0.66
       mail.add(fold)
     }
-    const seal = new Mesh(new CylinderGeometry(0.34, 0.34, 0.08, 72).rotateX(Math.PI / 2), [bright(), frontMat, frontMat])
+    const seal = new Mesh(new CylinderGeometry(0.34, 0.34, 0.08, 72).rotateX(Math.PI / 2), [bright(), stampMat, stampMat])
     seal.position.set(0, -0.16, 0.2)
     mail.add(seal)
 
@@ -381,7 +410,7 @@ export class CoinEngine {
     const cardGeo = extrude(cardShape(3.3, 2.08, 0.18), 0.05, 0.02)
     const pos = cardGeo.attributes.position, uv = cardGeo.attributes.uv
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 3.34 + 0.5, pos.getY(i) / 2.12 + 0.5)
-    const card = new Mesh(cardGeo, [new MeshStandardMaterial({ ...metal, map: bank.map, bumpMap: bank.bump, bumpScale: 2.4 }), bright()])
+    const card = new Mesh(cardGeo, [new MeshStandardMaterial({ ...metal, map: bank.map, bumpMap: bank.bump, bumpScale: 2.4, emissive: 0x3a3a40, emissiveMap: bank.map }), bright()])
 
     // Parcel: taped box with a shipping label, seen from a corner.
     const parcel = new Group()
@@ -413,6 +442,25 @@ export class CoinEngine {
     for (const [name, o] of Object.entries(this.objects)) { o.mesh.visible = name === 'coin'; this.coin.add(o.mesh) }
     this.scene.add(this.coin)
 
+    // Small copies around the coin; they share geometry and materials with the full-size objects.
+    for (const w of WAITING) {
+      const body = new Group(), copy = this.objects[w.name].mesh.clone()
+      copy.visible = true
+      // The right-hand ones dissolve into dots, which need more light to draw the shape.
+      // Small and off-axis, they catch little of the studio light; a touch of their own keeps them legible.
+      const lift = (m: MeshStandardMaterial) => { const c = m.clone(); c.emissive.setScalar(Math.cos(w.angle) > 0 ? 0.3 : 0.09); return c }
+      copy.traverse(o => { if (o instanceof Mesh) o.material = Array.isArray(o.material) ? o.material.map(lift) : lift(o.material) })
+      copy.position.set(0, 0, 0)
+      body.add(copy)
+      body.rotation.set(...w.pose)
+      this.scene.add(body)
+      this.waiting.push({ name: w.name, body, home: new Vector3(Math.cos(w.angle) * 1.58, Math.sin(w.angle) * 1.66, 0.35), size: w.size, grow: 1, fly: 0 })
+    }
+    // A faint light behind everything, so the dots on the right have a field to live in.
+    const back3d = new Mesh(new PlaneGeometry(11, 11), new MeshBasicMaterial({ map: glow, depthWrite: false }))
+    back3d.position.z = -3.4
+    this.scene.add(back3d)
+
     // Gyro rings with tick marks: white, unlit, so they streak in the trail.
     const ringDefs = [{ r: 2.15, tube: 0.007, tiltX: 1.22, tiltY: 0.25 }, { r: 2.45, tube: 0.005, tiltX: -1.05, tiltY: -0.5 }]
     for (const def of ringDefs) {
@@ -430,6 +478,11 @@ export class CoinEngine {
         ticks.setMatrixAt(i, this.dummy.matrix)
       }
       g.add(ticks)
+      // A spark patrols each ring; the ring itself holds still at rest.
+      const glint = new Mesh(new SphereGeometry(0.028, 12, 8), new MeshBasicMaterial({ color: 0xffffff }))
+      glint.userData.r = def.r
+      this.glints.push(glint)
+      g.add(glint)
       g.rotation.set(def.tiltX, def.tiltY, 0)
       this.rings.add(g)
     }
@@ -485,6 +538,7 @@ export class CoinEngine {
     }
     this.tintGoal.setRGB(...TINT.idle)
     if (phase === 'scanning') {
+      this.subject = subject
       // One decisive turn from wherever the coin rests; the object faces the camera at the end.
       this.turn((Math.floor(this.flipY / TAU + 0.25) + 1) * TAU, upright, this.reduced ? 0.6 : 0.95, subject)
       this.grade = Math.random() < 0.5 ? 1 : 2
@@ -498,6 +552,9 @@ export class CoinEngine {
       }
     }
   }
+
+  /** The kind of thing in the input box while nothing is being scanned; null when it is empty. */
+  setHint(hint: Subject | null) { this.hint = hint }
 
   private turn(toY: number, toX: number, dur: number, morph: Subject) {
     this.flip = { fromX: this.flipX, toX, fromY: this.flipY, toY, t: 0, dur, lift: this.reduced ? 0 : 0.22, morph }
@@ -612,25 +669,40 @@ export class CoinEngine {
     const turned = Math.hypot(this.flipX - prevX, this.flipY - prevY) / Math.max(dt, 1e-3)
     this.angularSpeed += (turned - this.angularSpeed) * Math.min(dt * 12, 1)
     const ease = Math.min(dt * 4, 1)
-    this.tilt.x += (this.pointer.y * 0.22 - this.tilt.x) * ease
-    this.tilt.y += (this.pointer.x * 0.3 - this.tilt.y) * ease
+    // The verdict barely leans and gets steady light: the score must stay readable wherever the mouse is.
+    const lean = this.phase === 'result' ? 0.2 : 1
+    this.tilt.x += (this.pointer.y * 0.14 * lean - this.tilt.x) * ease
+    this.tilt.y += (this.pointer.x * 0.2 * lean - this.tilt.y) * ease
     // Under the scanner the object shows both its sides, slowly; at rest nothing moves by itself.
     const looking = scanning && !this.flip
     this.inspect += ((looking ? 1 : 0) - this.inspect) * Math.min(dt * 3, 1)
     if (looking) { this.inspectTime += dt; this.sweep += dt * (this.reduced ? 1.2 : 2.6) }
     const look = this.reduced ? 0 : this.inspect
     this.coin.rotation.x = this.flipX - 0.06 + this.tilt.x + Math.sin(this.inspectTime * 1.1) * 0.1 * look
-    this.coin.rotation.y = this.flipY + 0.22 + this.tilt.y + (Math.cos(this.inspectTime * 1.3) - 1) * 0.24 * look
-    this.key.position.x = -1.8 + this.tilt.y * 3
-    this.key.position.y = 2.6 - this.tilt.x * 3
+    this.coin.rotation.y = this.flipY + 0.22 + this.tilt.y + (Math.cos(this.inspectTime * 1.3) - 1) * 0.17 * look
+    this.sway += ((this.phase === 'result' ? 0 : 1) - this.sway) * ease
+    const drift = this.reduced ? 0 : this.time
+    this.key.position.x = -1.8 + this.tilt.y * 3 + Math.sin(drift * 0.5) * 1.5 * this.sway
+    this.key.position.y = 2.6 - this.tilt.x * 3 + Math.cos(drift * 0.37) * 0.8 * this.sway
+    this.rest += ((this.phase === 'idle' ? 1 : 0) - this.rest) * Math.min(dt * 5, 1)
+    this.coin.scale.setScalar(1 - (1 - REST_SCALE) * this.rest)
+    this.stepEye(dt)
+    this.stepWaiting(dt)
 
     const flipping = this.angularSpeed > 3
-    // Rings and debris belong to the scan: they appear with it and are gone at rest.
+    // Debris belongs to the scan. The rings are always there, but only turn with it.
     this.around += ((scanning ? 1 : 0) - this.around) * Math.min(dt * 3.5, 1)
     const pace = this.reduced ? 0.2 : 1.5
     this.orbit += dt * pace * this.around
-    this.rings.visible = this.debris.visible = this.around > 0.01
-    this.rings.scale.setScalar(0.86 + 0.14 * this.around)
+    this.debris.visible = this.around > 0.01
+    const ringAmt = Math.max(this.around, this.rest * 0.4)
+    this.rings.visible = ringAmt > 0.01
+    this.rings.scale.setScalar(0.88 + 0.12 * this.around)
+    this.glints.forEach((g, i) => {
+      const a = (i ? -1 : 1) * drift * 0.45 + this.orbit + i * 2
+      g.position.set(Math.cos(a) * g.userData.r, Math.sin(a) * g.userData.r, 0)
+      g.scale.setScalar(Math.max(ringAmt * 1.6, 0.001))
+    })
     this.rings.children.forEach((g, i) => { g.rotation.z = this.orbit * (i ? -0.7 : 0.5) })
     this.rings.position.y = this.coin.position.y * 0.5
     // Rings lean less than the object: a hint of depth between the layers.
@@ -656,10 +728,10 @@ export class CoinEngine {
     this.scanAmt += ((looking ? 1 : 0) - this.scanAmt) * Math.min(dt * 6, 1)
     this.lens += ((this.pointerUv[0] >= 0 && this.pointerUv[0] <= 1 && this.pointerUv[1] >= 0 && this.pointerUv[1] <= 1 ? 1 : 0) - this.lens) * ease
     this.tint.lerp(this.tintGoal, Math.min(dt * 3, 1))
-    const splitGoal = this.phase === 'result' && !this.flip ? 0.8 : scanning ? 0.74 : 0.56
+    const splitGoal = this.phase === 'result' && !this.flip ? 0.8 : scanning ? 0.74 : 0.62
     this.split += (splitGoal - this.split) * Math.min(dt * 2, 1)
     this.rim.color.copy(this.tint)
-    this.ringMats.forEach(m => { m.color.copy(this.tint); m.opacity = 0.7 * this.around })
+    this.ringMats.forEach(m => { m.color.copy(this.tint); m.opacity = 0.7 * ringAmt })
 
     // Trails only while the object whips round; holds stay crisp.
     const decay = this.reduced ? 0 : Math.min(this.angularSpeed / 12, 1) * 0.9
@@ -686,12 +758,42 @@ export class CoinEngine {
     u.uGradeAmt.value = this.gradeAmt
     u.uBox.value = this.box
     u.uSweep.value = this.sweep
-    u.uAlive.value = this.reduced ? 0 : this.around
+    u.uAlive.value = this.reduced ? 0 : Math.max(this.around, 0.45)
     u.uPointer.value = this.pointerUv
     u.uLens.value = this.lens
     this.quad.material = this.postMat
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.postScene, this.postCamera)
+  }
+
+  /** The eye looks at the mouse and blinks now and then. */
+  private stepEye(dt: number) {
+    const k = Math.min(dt * 9, 1)
+    this.gaze.x += (this.pointer.x * 0.24 - this.gaze.x) * k
+    this.gaze.y += (-this.pointer.y * 0.05 - this.gaze.y) * k
+    this.eye.position.x = this.gaze.x
+    this.eye.position.y = this.gaze.y
+    if (this.reduced) return
+    if (this.time > this.nextBlink + 0.18) this.nextBlink = this.time + 3.5 + Math.random() * 4
+    const b = Math.max(0, Math.min(1, (this.time - this.nextBlink) / 0.18))
+    this.eye.scale.y = 1 - 0.94 * Math.sin(b * Math.PI)
+  }
+
+  /** Small objects: the hinted one steps forward, and on a scan it flies to the centre while the others leave. */
+  private stepWaiting(dt: number) {
+    const chosen = this.phase === 'idle' ? this.hint : this.subject
+    this.waiting.forEach((w, i) => {
+      const picked = w.name === chosen
+      const flying = this.phase !== 'idle' && picked && this.current === 'coin' && this.phase === 'scanning'
+      const goal = this.phase === 'idle' ? (picked ? 1.45 : chosen ? 0.8 : 1) : flying ? 2.6 : 0
+      w.grow += (goal - w.grow) * Math.min(dt * (this.phase === 'idle' ? 7 : 12), 1)
+      w.fly += ((flying ? 1 : 0) - w.fly) * Math.min(dt * 9, 1)
+      w.body.visible = w.grow > 0.02
+      w.body.scale.setScalar(Math.max(w.size * w.grow, 1e-3))
+      const bob = this.reduced ? 0 : Math.sin(this.time * 0.9 + i * 1.7) * 0.03
+      w.body.position.set(
+        w.home.x * (1 - w.fly) + this.tilt.y * 0.35, (w.home.y + bob) * (1 - w.fly) - this.tilt.x * 0.35, w.home.z + w.fly * 1.6)
+    })
   }
 
   /** Corner marks around the current object; the scanner bar stays inside them. */

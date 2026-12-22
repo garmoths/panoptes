@@ -21,8 +21,8 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## The coin is the story
 
-- **idle**: the coin stands still. Nothing turns, flips or orbits by itself (the user asked for this); it only leans toward the mouse and the dots swell under the pointer.
-- **scanning**: one decisive turn swaps the coin, edge-on, for the thing being checked: chain links (link), bubble (SMS), parcel (cargo SMS), bank card (bank SMS), envelope (e-mail), or the user's own picture. A scanner bar sweeps it inside the corner marks; rings and debris appear only now.
+- **idle**: the coin does not turn, flip or orbit by itself (the user asked for this), but the scene must not feel empty (a bare coin was "too plain"): its eye follows the mouse and blinks, light drifts over the relief, a spark patrols the rings, and small copies of the checkable objects wait around it. The one matching the typed text steps forward.
+- **scanning**: one decisive turn swaps the coin, edge-on, for the thing being checked: chain links (link), bubble (SMS), parcel (cargo SMS), bank card (bank SMS), envelope (e-mail), or the user's own picture. A scanner bar sweeps it inside the corner marks; the rings turn and debris appears only now.
 - **result**: the object turns back into the coin and lands on its back face showing the score, tinted by level; the dot matrix pulls back so the score is readable.
 
 ## Tokens

@@ -65,7 +65,7 @@ function base(ctx: CanvasRenderingContext2D) {
 }
 
 /** Almond-shaped eye centred on (x, y) with half-width w. */
-function eye(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, line: number, lashes = false) {
+function eye(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, line: number, lashes = false, withIris = true) {
   const h = w * 0.55
   ctx.lineWidth = line
   ctx.strokeStyle = ENGRAVE
@@ -82,6 +82,7 @@ function eye(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, lin
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + t * w * 0.12, py - w * 0.16); ctx.stroke()
     }
   }
+  if (!withIris) return
   ctx.beginPath(); ctx.arc(x, y, h * 0.62, 0, Math.PI * 2); ctx.stroke()
   ctx.fillStyle = ENGRAVE
   ctx.beginPath(); ctx.arc(x, y, h * 0.26, 0, Math.PI * 2); ctx.fill()
@@ -124,7 +125,7 @@ function face(el: HTMLCanvasElement): Face {
 }
 
 /** Front: one large eye ringed by the hundred watchers of Argus Panoptes. */
-export function frontFace(): Face {
+export function frontFace(withIris: boolean): Face {
   const [el, ctx] = canvas()
   base(ctx)
   ringText(ctx, 'PANOPTES · ΠΑΝΟΠΤΗΣ · SEES ALL · ', C * 0.8, 34)
@@ -139,19 +140,43 @@ export function frontFace(): Face {
   // Raised disc under the main eye so it reads as a separate struck relief.
   ctx.fillStyle = '#e4e4e8'
   ctx.beginPath(); ctx.ellipse(C, C, 250, 150, 0, 0, Math.PI * 2); ctx.fill()
-  // Iris rays.
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(C + Math.cos(a) * 62, C + Math.sin(a) * 62)
-    ctx.lineTo(C + Math.cos(a) * 108, C + Math.sin(a) * 108)
-    ctx.stroke()
-  }
-  eye(ctx, C, C, 220, 14, true)
-  ctx.fillStyle = '#f6f6f8'
-  ctx.beginPath(); ctx.arc(C - 18, C - 22, 12, 0, Math.PI * 2); ctx.fill()
+  // The coin's own iris is a separate, moving mesh; the seal on the envelope has it engraved.
+  eye(ctx, C, C, 220, 14, true, withIris)
   return face(el)
+}
+
+/** Iris and pupil, wrapped around a dome whose pole faces the camera. */
+export function iris(): Texture {
+  const el = document.createElement('canvas')
+  el.width = 1024; el.height = 512
+  const ctx = el.getContext('2d')!
+  // v = 0 at the pole: the top rows are the pupil, then the rays, then the dark outer ring.
+  ctx.fillStyle = '#b4b4ba'
+  ctx.fillRect(0, 0, 1024, 512)
+  let seed = 9
+  for (let x = 0; x < 1024; x += 5) {
+    seed = (seed * 16807) % 2147483647
+    const v = 70 + (seed % 150)
+    ctx.fillStyle = `rgb(${v},${v},${v + 5})`
+    ctx.fillRect(x, 90, 3, 110)
+  }
+  ctx.fillStyle = '#040405'
+  ctx.fillRect(0, 0, 1024, 82)
+  ctx.fillStyle = '#1d1d21'
+  ctx.fillRect(0, 196, 1024, 316)
+  return texture(el)
+}
+
+/** Soft light for the backdrop. */
+export function halo(): Texture {
+  const el = document.createElement('canvas')
+  el.width = el.height = 512
+  const ctx = el.getContext('2d')!
+  const g = ctx.createRadialGradient(256, 256, 0, 256, 256, 256)
+  g.addColorStop(0, '#8a8a92'); g.addColorStop(0.45, '#4a4a50'); g.addColorStop(1, '#000000')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 512, 512)
+  return texture(el)
 }
 
 const MARK: Record<Level, string> = { safe: '✓', suspicious: '!', danger: '✕', unknown: '?' }
