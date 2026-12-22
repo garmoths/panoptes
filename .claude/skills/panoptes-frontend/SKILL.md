@@ -11,7 +11,10 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## Structure
 
-- `src/App.tsx`: nav, headline, the input box (paste button, kind label, Enter hint), example chips, the verdict card (score ring, reason icons), footer.
+- `src/EyeField.tsx`: the hero background, a canvas grid of small closed eyes (Argus Panoptes). See Motion.
+- `src/Nav.tsx`: transparent and full width at the top; after 48px of scroll it draws in to a floating pill with a "Kontrol et" button back to the tool. One highlight glides between links. `src/links.ts` feeds nav and footer; in-page links hide on phones.
+- `src/Footer.tsx`: one line, the way back to the tool, real links only, the giant wordmark whose "o" is an eye that follows the mouse, and the disclaimer.
+- `src/App.tsx`: headline, the input box (paste button, kind label, Enter hint), example chips, the verdict card (score ring, reason icons).
 - `src/Sections.tsx`: below the fold. "Nasıl çalışır" (3 steps), "Şu an dolaşımdaki tuzaklar" (`GET /api/v2/check/recent`: hosts masked server-side, known brands first, no timestamps because PhishTank import times are not report times; the section hides itself when the list is empty), "Senin sunucunda" (install command with copy) and an FAQ in `<details>`. Every FAQ claim must match the code (e.g. checked text is not stored; only RDAP domain data is cached).
 - `src/lib/analyze.ts`: detects the input type and calls `/phishing/check-url` (polls queued scans), `/sms/analyze` or `/ai-analyzer/analyze`, then normalises every answer into one `Verdict`. Every backend call goes here, with a test in `analyze.test.ts`.
 - `src/coin/engine.ts`: the scene, lit by a small softbox studio. It renders into an off-screen target; one composite shader dissolves the right side into a dot matrix, adds the glitch and colour grade of a turn and the scanner bar, and recedes the dots once the verdict lands.
@@ -33,12 +36,13 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## Typography
 
-Schibsted Grotesk for UI, headlines and the input text; IBM Plex Mono for tags, labels, kickers and small numbers (coin textures too). The headline's promise (`<em>önce gör.</em>`) is set in Instrument Serif italic at 1.12em in the soft tone: the only other serif use besides the logo. The logo (`Wordmark`) is plain text in Instrument Serif regular, 34px (28px on phones), in the foreground colour: flat, no filter, the same family as the headline accent so the brand reads as one voice. All fonts are self-hosted OFL woff2 in `public/fonts/` (latin + latin-ext for Turkish) and declared in `src/fonts.css`; no Google Fonts CDN, and never a font whose licence keeps it out of git. Do not bring back Geist, Inter or other default "AI" fonts. Headline 40–68px / 600 / -0.045em (it shrinks to 28–38px and the lede hides once a verdict is on screen, so the card fits without scrolling). Lede 17px, body 14–16px, secondary 13px. Numbers `tabular-nums`. No eyebrow pill above the headline; the footer only carries the disclaimer.
+Schibsted Grotesk for UI, headlines and the input text; IBM Plex Mono for tags, labels, kickers and small numbers (coin textures too). The headline's promise (`<em>önce gör.</em>`) is set in Instrument Serif italic at 1.12em in the soft tone; the footer line's accent repeats it. No other serif use besides the logo. The logo (`Wordmark`) is plain text in Instrument Serif regular, 34px (28px on phones), in the foreground colour: flat, no filter, the same family as the headline accent so the brand reads as one voice. All fonts are self-hosted OFL woff2 in `public/fonts/` (latin + latin-ext for Turkish) and declared in `src/fonts.css`; no Google Fonts CDN, and never a font whose licence keeps it out of git. Do not bring back Geist, Inter or other default "AI" fonts. Headline 40–68px / 600 / -0.045em (it shrinks to 28–38px and the lede hides once a verdict is on screen, so the card fits without scrolling). Lede 17px, body 14–16px, secondary 13px. Numbers `tabular-nums`. No eyebrow pill above the headline.
 
 ## Motion
 
 - Motion explains state: the object and its scanner bar mean "scanning"; the flip means "decided". The left column only animates the verdict card's 350ms rise and the meter fill.
-- Respect `prefers-reduced-motion`: no glitch, slow spin.
+- The eye field follows the same states: asleep at rest (a few open now and then, those near the mouse open and look at it), a scan wakes them in a wave from the input box, the verdict sends back one wave in its colour. It never draws behind text or the coin; the stage sits on it with `mix-blend-mode: screen`.
+- Respect `prefers-reduced-motion`: no glitch, slow spin, a still eye field.
 - The engine pauses when the canvas is off-screen or the tab is hidden.
 
 ## Don't add

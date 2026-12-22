@@ -6,7 +6,9 @@ import { analyze, analyzeFile, authLine, detectKind, pastedFile, readClipboard, 
 import Attachment from './Attachment'
 import Feedback from './Feedback'
 import Sections from './Sections'
-import Wordmark from './Wordmark'
+import EyeField from './EyeField'
+import Footer from './Footer'
+import Nav from './Nav'
 
 // three.js is the heaviest dependency; load it after the first paint.
 const CoinStage = lazy(() => import('./coin/CoinStage'))
@@ -19,7 +21,6 @@ const EXAMPLES: { label: string; text: string }[] = [
   { label: 'E-posta', text: 'Kimden: Guvenlik Ekibi <noreply@hesap-dogrulama.top>\nKonu: Hesabiniz askiya alindi\n\nSayin musterimiz, hesabinizda supheli giris tespit edildi. Hesabiniz 24 saat icinde kapatilacak. Hemen dogrulayin: http://hesap-dogrulama.top/login' },
 ]
 
-const REPO = 'https://github.com/garmoths/panoptes'
 /** Reasons shown before "+N more": enough to explain, short enough to fit one screen. */
 const TOP_REASONS = 3
 
@@ -145,6 +146,11 @@ export default function App() {
     return () => document.removeEventListener('paste', onPaste)
   })
 
+  const toTool = () => {
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    input.current?.focus({ preventScroll: true })
+  }
+
   const onDrop = (e: DragEvent<HTMLFormElement>) => {
     setOver(false)
     if (!e.dataTransfer.files.length) return
@@ -153,17 +159,10 @@ export default function App() {
 
   return (
     <div className="page">
-      <header className="nav">
-        <a className="brand" href="/" aria-label="Panoptes ana sayfa">
-          <Wordmark className="wordmark" />
-        </a>
-        <nav className="nav-links">
-          <a href="/docs">API</a>
-          <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
-        </nav>
-      </header>
+      <Nav onCheck={toTool} />
 
       <main className="hero">
+        <EyeField phase={phase} level={result?.level ?? null} />
         <section className="copy" data-phase={phase}>
           <h1>Oltaya düşmeden<br /><em>önce gör.</em></h1>
           <p className="lede">Şüpheli bir link, SMS ya da e-posta mı geldi? Yapıştır ya da ekran görüntüsünü bırak; Panoptes saniyeler içinde tek bir hüküm versin.</p>
@@ -260,9 +259,7 @@ export default function App() {
 
       <Sections />
 
-      <footer className="foot">
-        <span>Sonuçlar bir güvenlik garantisi değildir.</span>
-      </footer>
+      <Footer onCheck={toTool} />
     </div>
   )
 }

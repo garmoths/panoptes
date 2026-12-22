@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
+import { REPO } from './links'
 import { fetchRecent, type RecentCatch } from './lib/analyze'
 
 // Below the fold: why trust the verdict. The tool above stays complete on its
 // own; these sections only explain, show live evidence and invite self-hosting.
 
-const REPO = 'https://github.com/garmoths/panoptes'
 const INSTALL = 'git clone https://github.com/garmoths/panoptes && cd panoptes && ./run.sh'
 
 const STEPS = [
@@ -50,7 +50,7 @@ function SelfHost() {
     try { await navigator.clipboard.writeText(INSTALL); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* no clipboard: the command stays selectable */ }
   }
   return (
-    <section className="section split" aria-labelledby="host-h">
+    <section className="section split" id="kurulum" aria-labelledby="host-h">
       <div>
         <p className="section-kicker">Açık kaynak</p>
         <h2 id="host-h">Senin sunucunda, senin verinle.</h2>
@@ -74,7 +74,7 @@ function SelfHost() {
 export default function Sections() {
   return (
     <div className="sections">
-      <section className="section" aria-labelledby="how-h">
+      <section className="section" id="nasil" aria-labelledby="how-h">
         <p className="section-kicker">Nasıl çalışır</p>
         <h2 id="how-h">Üç adımda, saniyeler içinde.</h2>
         <ol className="steps">
@@ -91,7 +91,7 @@ export default function Sections() {
       <Recent />
       <SelfHost />
 
-      <section className="section" aria-labelledby="faq-h">
+      <section className="section" id="sss" aria-labelledby="faq-h">
         <p className="section-kicker">SSS</p>
         <h2 id="faq-h">Sık sorulanlar</h2>
         <div className="faq">
