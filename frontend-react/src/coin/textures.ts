@@ -178,51 +178,6 @@ export function backFace(level?: Level, risk?: number | null): Face {
   return face(el)
 }
 
-/**
- * Faces the coin flicks through while scanning, one per half turn: each reads
- * like a different identity being checked (a hash grid, a fingerprint).
- */
-export function scanFaces(): Face[] {
-  const hexFace = (() => {
-    const [el, ctx] = canvas()
-    base(ctx)
-    ringText(ctx, '· SHA256 · HASH · DIGEST · SHA256 · HASH ', C * 0.8, 32)
-    ctx.fillStyle = ENGRAVE
-    ctx.font = '600 30px "IBM Plex Mono", ui-monospace, monospace'
-    ctx.textAlign = 'center'
-    const hex = '0123456789ABCDEF'
-    let seed = 7
-    for (let row = -6; row <= 6; row++) {
-      let line = ''
-      for (let i = 0; i < 10; i++) { seed = (seed * 9301 + 49297) % 233280; line += hex[seed % 16] }
-      if (Math.abs(row) * 52 < C * 0.55) ctx.fillText(line.replace(/(.{2})/g, '$1 ').trim(), C, C + row * 46)
-    }
-    ctx.lineWidth = 5
-    ctx.strokeStyle = ENGRAVE
-    ctx.strokeRect(C - 120, C - 120, 240, 240)
-    return face(el)
-  })()
-  const printFace = (() => {
-    const [el, ctx] = canvas()
-    base(ctx)
-    ringText(ctx, '· IDENTITY · KİMLİK · IDENTITY · KİMLİK ', C * 0.8, 32)
-    ctx.strokeStyle = ENGRAVE
-    ctx.lineWidth = 6
-    for (let r = 24; r < 260; r += 18) {
-      ctx.beginPath()
-      for (let i = 0; i <= 300; i += 3) {
-        const a = ((i - 60) * Math.PI) / 180
-        const rr = r + Math.sin(a * 5 + r * 0.09) * 6
-        const x = C + Math.cos(a) * rr * 0.8, y = C - 20 + Math.sin(a) * rr
-        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
-      }
-      ctx.stroke()
-    }
-    return face(el)
-  })()
-  return [hexFace, printFace]
-}
-
 /** Flat card canvas (no rotation: extruded shapes get planar UVs). */
 function card(w: number, h: number, tone: string): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const el = document.createElement('canvas')
@@ -258,10 +213,7 @@ function chip(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   ctx.stroke()
 }
 
-/**
- * The other things a phisher is after, which the coin morphs into mid-flip:
- * a bank card, a SIM (SMS) and an envelope (e-mail). Numbers are fake.
- */
+/** Bank card. The number is fake. */
 export function bankCard(): Face {
   const [el, ctx] = card(1024, 646, '#c6c6cb')
   chip(ctx, 110, 210, 150, 116)
@@ -279,28 +231,39 @@ export function bankCard(): Face {
   return face(el)
 }
 
-export function simCard(): Face {
-  const [el, ctx] = card(1024, 682, '#d0d0d5')
-  chip(ctx, 300, 170, 424, 340)
-  ctx.fillStyle = ENGRAVE
-  ctx.font = '600 40px "IBM Plex Mono", ui-monospace, monospace'
-  ctx.fillText('SMS · 0000', 80, 620)
-  ctx.fillText('SIM', 860, 110)
+/** Shipping label: a barcode and two address lines. */
+export function parcelLabel(): Face {
+  const el = document.createElement('canvas')
+  el.width = 512; el.height = 370
+  const ctx = el.getContext('2d')!
+  ctx.fillStyle = '#d6d6da'
+  ctx.fillRect(0, 0, 512, 370)
+  ctx.fillStyle = '#1c1c20'
+  let seed = 5
+  for (let x = 40; x < 470;) {
+    seed = (seed * 16807) % 2147483647
+    const w = 4 + (seed % 4) * 4
+    ctx.fillRect(x, 40, w, 170)
+    x += w + 6 + (seed % 3) * 4
+  }
+  ctx.fillRect(40, 250, 330, 22)
+  ctx.fillRect(40, 296, 210, 22)
   return face(el)
 }
 
-export function envelope(): Face {
-  const [el, ctx] = card(1024, 682, '#d6d6db')
-  ctx.strokeStyle = ENGRAVE
-  ctx.lineWidth = 10
-  ctx.beginPath(); ctx.moveTo(40, 40); ctx.lineTo(512, 400); ctx.lineTo(984, 40); ctx.stroke()
-  ctx.lineWidth = 6
-  ctx.beginPath(); ctx.moveTo(40, 642); ctx.lineTo(400, 320); ctx.moveTo(984, 642); ctx.lineTo(624, 320); ctx.stroke()
-  ctx.fillStyle = ENGRAVE
-  ctx.font = '700 150px "Schibsted Grotesk", system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('@', 512, 600)
-  return face(el)
+const MAX_PICTURE = 1024
+
+/** The user's image scaled down for the scene; null when the browser cannot decode it (the server explains why). */
+export async function picture(file: Blob): Promise<CanvasTexture | null> {
+  try {
+    const bmp = await createImageBitmap(file)
+    const k = Math.min(1, MAX_PICTURE / Math.max(bmp.width, bmp.height))
+    const el = document.createElement('canvas')
+    el.width = Math.max(1, Math.round(bmp.width * k)); el.height = Math.max(1, Math.round(bmp.height * k))
+    el.getContext('2d')!.drawImage(bmp, 0, 0, el.width, el.height)
+    bmp.close()
+    return texture(el)
+  } catch { return null }
 }
 
 /** Micro scratches and pitting for the roughness channel (not colour). */

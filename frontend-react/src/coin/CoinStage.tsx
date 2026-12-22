@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Verdict } from '../lib/analyze'
+import type { Subject } from '../lib/subject'
 import { CoinEngine, type Phase } from './engine'
 
-interface Props { phase: Phase; verdict?: Verdict | null }
+interface Props { phase: Phase; subject: Subject; picture: Blob | null; verdict?: Verdict | null }
 
-export default function CoinStage({ phase, verdict }: Props) {
+export default function CoinStage({ phase, subject, picture, verdict }: Props) {
   const level = verdict?.level
   const risk = verdict?.risk
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -15,13 +16,8 @@ export default function CoinStage({ phase, verdict }: Props) {
   useEffect(() => {
     if (!canvas.current) return
     try {
-      const e = new CoinEngine(canvas.current)
+      const e = new CoinEngine(canvas.current, corners.current.filter((c): c is SVGPathElement => !!c))
       engine.current = e
-      // No HUD tags: only the corner marks framing the coin.
-      e.setAnchors([], {
-        lines: [],
-        corners: corners.current.filter((c): c is SVGPathElement => !!c),
-      })
       return () => { e.dispose(); engine.current = null }
     } catch {
       // No WebGL (old device, disabled GPU): fall back to the static mark.
@@ -29,7 +25,8 @@ export default function CoinStage({ phase, verdict }: Props) {
     }
   }, [])
 
-  useEffect(() => { engine.current?.setPhase(phase, level, risk) }, [phase, level, risk])
+  useEffect(() => { engine.current?.setPhase(phase, subject, level, risk) }, [phase, subject, level, risk])
+  useEffect(() => { engine.current?.setPicture(picture) }, [picture])
 
   return (
     <div className="stage" data-phase={phase} data-level={level ?? 'idle'}>

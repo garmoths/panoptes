@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { isMail } from './lib/file'
+import { subjectFor } from './lib/subject'
 import type { Phase } from './coin/engine'
 import { analyze, analyzeFile, authLine, detectKind, pastedFile, readClipboard, type InputKind, type Verdict } from './lib/analyze'
 import Attachment from './Attachment'
@@ -253,7 +254,7 @@ export default function App() {
         </section>
 
         <Suspense fallback={<div className="stage" />}>
-          <CoinStage phase={phase} verdict={result} />
+          <CoinStage phase={phase} subject={subjectFor(text, file)} picture={file && !isMail(file) ? file : null} verdict={result} />
         </Suspense>
       </main>
 

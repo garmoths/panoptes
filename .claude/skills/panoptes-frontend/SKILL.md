@@ -14,17 +14,16 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 - `src/App.tsx`: nav, headline, the input box (paste button, kind label, Enter hint), example chips, the verdict card (score ring, reason icons), footer.
 - `src/Sections.tsx`: below the fold. "Nasıl çalışır" (3 steps), "Şu an dolaşımdaki tuzaklar" (`GET /api/v2/check/recent`: hosts masked server-side, known brands first, no timestamps because PhishTank import times are not report times; the section hides itself when the list is empty), "Senin sunucunda" (install command with copy) and an FAQ in `<details>`. Every FAQ claim must match the code (e.g. checked text is not stored; only RDAP domain data is cached).
 - `src/lib/analyze.ts`: detects the input type and calls `/phishing/check-url` (polls queued scans), `/sms/analyze` or `/ai-analyzer/analyze`, then normalises every answer into one `Verdict`. Every backend call goes here, with a test in `analyze.test.ts`.
-- `src/coin/engine.ts`: the scene. The coin renders into an off-screen target; one composite shader dissolves the right side into a pulsing dot matrix, adds glitch slices and a scan line while scanning, and recedes the dots once the verdict lands.
-- `src/coin/textures.ts`: procedural coin faces on canvas (front: one large eye ringed by twenty small ones; back: the verdict). Faces are drawn rotated -90° because cylinder cap UVs run sideways.
+- `src/coin/engine.ts`: the scene, lit by a small softbox studio. It renders into an off-screen target; one composite shader dissolves the right side into a dot matrix, adds the glitch and colour grade of a turn and the scanner bar, and recedes the dots once the verdict lands.
+- `src/lib/subject.ts`: which object a scan shows, with a test.
+- `src/coin/textures.ts`: procedural faces on canvas (coin front and verdict, bank card, parcel label) and the user's own picture. Coin faces are drawn rotated -90° because cylinder cap UVs run sideways.
 - `src/coin/CoinStage.tsx`: mounts the engine (lazy-loaded from App) and the corner marks framing the coin. No HUD tags, source names or link lines on the coin (removed on purpose).
 
 ## The coin is the story
 
-- Rhythm is hold → whip-flip → hold (snappy ease, trail buffer leaves rings of light on fast flips), never a constant spin. Gyro rings and metal debris orbit the object and speed up with the action.
-- Mid-flip, edge-on, the coin may morph into a bank card, a SIM (SMS) or an envelope (e-mail) and back. It always lands on the coin, because the verdict lives on its back face.
-- **idle**: a flip every 1.5–3 s, light glitch on flips.
-- **scanning**: back-to-back fast flips, heavy glitch (band shifts, tears, blocks, negative flashes), scan line, the coin's back flicks through identity faces.
-- **result**: the coin flips twice and lands on its back face showing the score, tinted by level; the dot matrix pulls back so the score is readable.
+- **idle**: the coin stands still. Nothing turns, flips or orbits by itself (the user asked for this); it only leans toward the mouse and the dots swell under the pointer.
+- **scanning**: one decisive turn swaps the coin, edge-on, for the thing being checked: chain links (link), bubble (SMS), parcel (cargo SMS), bank card (bank SMS), envelope (e-mail), or the user's own picture. A scanner bar sweeps it inside the corner marks; rings and debris appear only now.
+- **result**: the object turns back into the coin and lands on its back face showing the score, tinted by level; the dot matrix pulls back so the score is readable.
 
 ## Tokens
 
@@ -38,7 +37,7 @@ Schibsted Grotesk for UI, headlines and the input text; IBM Plex Mono for tags, 
 
 ## Motion
 
-- Motion explains state: spin speed, glitch and scan line mean "scanning"; the flip means "decided". The left column only animates the verdict card's 350ms rise and the meter fill.
+- Motion explains state: the object and its scanner bar mean "scanning"; the flip means "decided". The left column only animates the verdict card's 350ms rise and the meter fill.
 - Respect `prefers-reduced-motion`: no glitch, slow spin.
 - The engine pauses when the canvas is off-screen or the tab is hidden.
 

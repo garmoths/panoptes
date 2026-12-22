@@ -1,27 +1,26 @@
 /**
- * The coin scene. A struck-metal object is lit like a studio product shot and
- * choreographed in snaps: hold, whip-flip, hold. Mid-flip, edge-on, it can
- * morph into the other things a phisher is after (a bank card, a SIM, an
- * envelope); it always lands back on the coin, whose back face is the verdict.
- * Gyro rings and metal debris orbit it.
+ * The scene on the right. At rest it is a still, studio-lit coin: nothing turns
+ * on its own, it only leans toward the mouse. A scan turns the coin once and,
+ * edge-on, swaps it for the thing being checked (see lib/subject.ts): chain
+ * links, a message bubble, an envelope, a parcel, a bank card, or the user's own
+ * picture. A scanner bar sweeps that object while gyro rings and metal debris
+ * circle it. The verdict turns it back into the coin, struck with the score.
  *
- * Each frame renders off-screen, feeds a decaying trail buffer (fast flips
- * leave rings of light) and is composited through one shader: bloom, glitch
- * (band shifts, tears, blocks, negative flashes), colour grades during flips
- * (cyan duotone, thermal), a scan line and the dot-matrix dissolve.
- *
- * HUD tags are pinned to points on the visible face and turn with it; the
- * stage draws link lines between them and corner marks around the object.
+ * Each frame renders off-screen, feeds a decaying trail buffer (fast turns leave
+ * rings of light) and is composited through one shader: bloom, glitch and a
+ * colour grade during turns, the scanner bar and the dot-matrix dissolve.
  */
 import {
-  ACESFilmicToneMapping, BoxGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh,
-  LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OrthographicCamera,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, ShaderMaterial, Shape, SpotLight,
-  SRGBColorSpace, TetrahedronGeometry, TorusGeometry, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture,
+  BoxGeometry, CapsuleGeometry, Color, Curve, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group,
+  HalfFloatType, InstancedMesh, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  OrthographicCamera, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, ShaderMaterial, Shape, SpotLight,
+  SRGBColorSpace, TetrahedronGeometry, TorusGeometry, TubeGeometry, Vector3, WebGLRenderer, WebGLRenderTarget,
+  type CanvasTexture, type Texture,
 } from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Level } from '../lib/analyze'
-import { backFace, bankCard, edge, envelope, frontFace, roughness, scanFaces, simCard, type Face } from './textures'
+import type { Subject } from '../lib/subject'
+import { backFace, bankCard, edge, frontFace, parcelLabel, picture, roughness, type Face } from './textures'
 
 export type Phase = 'idle' | 'scanning' | 'result'
 
@@ -49,7 +48,9 @@ uniform sampler2D tScene, tPrev;
 uniform float uDecay;
 varying vec2 vUv;
 void main() {
-  vec3 s = texture2D(tScene, vUv).rgb;
+  // Off-screen targets are not tone mapped by three.js; without this, highlights clip to flat white.
+  vec3 s = texture2D(tScene, vUv).rgb * 0.62;
+  s = clamp(s * (2.51 * s + 0.03) / (s * (2.43 * s + 0.59) + 0.14), 0.0, 1.0);
   vec3 p = texture2D(tPrev, vUv).rgb * uDecay;
   gl_FragColor = vec4(max(s, p), 1.0);
 }`
@@ -58,7 +59,10 @@ const FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D tScene;
 uniform vec2 uRes;
-uniform float uTime, uGlitch, uScan, uDot, uSplit, uBloom, uGrade, uGradeAmt;
+uniform float uTime, uGlitch, uScan, uDot, uSplit, uBloom, uGrade, uGradeAmt, uSweep, uAlive, uLens;
+uniform vec2 uPointer;
+// Frame around the object in uv: left, bottom, right, top.
+uniform vec4 uBox;
 uniform vec3 uTint;
 varying vec2 vUv;
 
@@ -110,50 +114,50 @@ void main() {
   float L = clamp(luma(photo), 0.0, 1.0);
   vec3 graded = uGrade < 0.5 ? photo : uGrade < 1.5 ? cyanGrade(L) : thermalGrade(L);
   photo = mix(photo, graded, uGradeAmt);
-  // Glitch 4: rare negative flashes.
-  float neg = step(hash(vec2(tick * 0.37, 3.0)), uGlitch * 0.08);
-  photo = mix(photo, vec3(1.0) - photo, neg);
-
   // Dot matrix: sample the scene per cell, draw a disc sized by brightness.
   vec2 cell = vec2(uDot) / uRes;
   vec2 c = (floor(uv / cell) + 0.5) * cell;
   float l = luma(texture2D(tScene, c).rgb);
-  float pulse = 0.72 + 0.28 * sin(uTime * 2.4 - c.x * 14.0 + c.y * 5.0);
-  float r = 0.5 * sqrt(l) * pulse;
+  // The dots only ripple during a scan; at rest they hold still and swell under the pointer.
+  float pulse = 0.86 + 0.28 * uAlive * sin(uTime * 2.4 - c.x * 14.0 + c.y * 5.0);
+  float lens = uLens * smoothstep(0.2, 0.0, length((c - uPointer) * vec2(uRes.x / uRes.y, 1.0)));
+  float r = min(0.5 * sqrt(clamp(l, 0.0, 1.0)) * pulse * (1.0 + lens * 0.9), 0.5);
   float d = length((uv - c) / cell);
   vec3 dotTint = mix(uTint, graded / max(L, 0.2) * 0.6, uGradeAmt * 0.6);
-  vec3 dots = dotTint * smoothstep(r, r - 0.12, d) * (0.35 + 0.9 * l);
+  vec3 dots = dotTint * smoothstep(r, r - 0.12, d) * (0.35 + 0.9 * min(l, 1.0) + lens * 0.35);
 
-  float edge = uSplit + 0.035 * sin(uv.y * 7.0 + uTime * 0.9) + 0.015 * sin(uv.y * 23.0 - uTime * 1.7);
+  float edge = uSplit + 0.035 * sin(uv.y * 7.0 + uTime * 0.9 * uAlive) + 0.015 * sin(uv.y * 23.0 - uTime * 1.7 * uAlive);
   float m = smoothstep(edge - 0.05, edge + 0.05, uv.x);
   vec3 col = mix(photo * mix(vec3(1.0), uTint, 0.35), dots, m);
 
-  // Scan line sweeping top to bottom.
-  float sy = fract(uTime * 0.7);
-  col += uScan * uTint * 0.5 * smoothstep(0.012, 0.0, abs(uv.y - (1.0 - sy)));
+  // Scanner bar: sweeps up and down inside the corner marks and lights what it passes.
+  float inX = smoothstep(uBox.x, uBox.x + 0.02, vUv.x) * smoothstep(uBox.z, uBox.z - 0.02, vUv.x);
+  float sy = mix(uBox.w, uBox.y, 0.5 - 0.5 * cos(uSweep));
+  float behind = (vUv.y - sy) * (sin(uSweep) > 0.0 ? 1.0 : -1.0);
+  float wake = behind > 0.0 ? exp(-behind * 14.0) : 0.0;
+  col += uScan * inX * uTint * (0.85 * smoothstep(0.0035, 0.0, abs(vUv.y - sy)) + wake * (0.05 + 0.55 * min(l, 1.0)));
   // Vignette keeps the eye on the object.
   vec2 q = vUv - 0.5;
   col *= 1.0 - dot(q, q) * 0.9;
   gl_FragColor = vec4(col, 1.0);
 }`
 
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
-/** Snappy in-out: slow start, a fast whip through the middle, hard stop. */
 const easeInOutSine = (t: number) => (1 - Math.cos(Math.PI * t)) / 2
 const FADE_DUR = 0.45 // seconds for the object crossfade
-const easeSnap = (t: number) => (t < 0.5 ? 16 * t ** 5 : 1 - Math.pow(-2 * t + 2, 5) / 2)
-
-/** A HUD tag pinned to a point on the face, in units of the coin radius. */
-export interface Anchor { el: HTMLElement; x: number; y: number }
-export interface Overlay { lines: SVGLineElement[]; corners: SVGPathElement[] }
+/** Quick wind-up, long settle: reads as weight. */
+const easeTurn = (t: number) => (t < 0.35 ? 0.5 * (t / 0.35) ** 2.4 : 1 - 0.5 * Math.pow(1 - (t - 0.35) / 0.65, 3.2))
 
 interface Flip {
-  fromX: number; toX: number; fromY: number; toY: number; t: number; dur: number; lift: number; land: boolean
-  /** Object to morph into once the flip is edge-on. */
-  morph: number | null
+  fromX: number; toX: number; fromY: number; toY: number; t: number; dur: number; lift: number
+  /** Object to swap in once the turn is edge-on. */
+  morph: Subject | null
 }
 
-interface Shaped { mesh: Mesh; outline: Vector3[] }
+/** `outline` is what the corner marks frame. */
+interface Shaped { mesh: Object3D; outline: Vector3[] }
+
+const outlineOf = (w: number, h: number, d = HALF_DEPTH) =>
+  [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new Vector3((x * w) / 2, (y * h) / 2, z * d))))
 
 /** Rounded rectangle (optionally with one clipped corner, like a SIM). */
 function cardShape(w: number, h: number, r: number, clip = 0) {
@@ -168,6 +172,54 @@ function cardShape(w: number, h: number, r: number, clip = 0) {
   return s
 }
 
+/** A speech bubble with its tail at the bottom left. */
+function bubbleShape(w: number, h: number, r: number) {
+  const s = new Shape(), x = -w / 2, y = -h / 2
+  s.moveTo(x + 1.02, y)
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r)
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r)
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y)
+  s.lineTo(x + 0.48, y); s.quadraticCurveTo(x + 0.46, y - 0.28, x + 0.24, y - 0.46)
+  s.quadraticCurveTo(x + 0.78, y - 0.42, x + 1.02, y)
+  return s
+}
+
+/** Centre line of one chain link: two half circles joined by straights. */
+class LinkCurve extends Curve<Vector3> {
+  constructor(private half: number, private r: number) { super() }
+  getPoint(t: number, out = new Vector3()) {
+    const straight = 2 * this.half, arc = Math.PI * this.r
+    let d = t * 2 * (straight + arc)
+    if (d < straight) return out.set(-this.half + d, -this.r, 0)
+    d -= straight
+    if (d < arc) return out.set(this.half + Math.sin(d / this.r) * this.r, -Math.cos(d / this.r) * this.r, 0)
+    d -= arc
+    if (d < straight) return out.set(this.half - d, this.r, 0)
+    d -= straight
+    return out.set(-this.half - Math.sin(d / this.r) * this.r, Math.cos(d / this.r) * this.r, 0)
+  }
+}
+
+/** Softboxes and strip lights around a black room: clean, long reflections on metal. */
+function studio() {
+  const room = new Scene()
+  const panel = (w: number, h: number, power: number, x: number, y: number, z: number) => {
+    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color().setScalar(power), side: DoubleSide }))
+    m.position.set(x, y, z)
+    m.lookAt(0, 0, 0)
+    room.add(m)
+  }
+  panel(9, 3, 7, 0, 6, 1.5)
+  panel(1.4, 8, 9, -6, 0.5, 2)
+  panel(0.7, 8, 12, 6, 0, -1)
+  // Behind the camera, high: flat faces fall off from light to dark instead of reading as one grey.
+  panel(7, 2.6, 1.5, -1, 3.6, 7.5)
+  panel(13, 4, 0.95, 1.2, 0, 8)
+  panel(12, 12, 0.12, 0, -6, 0)
+  return room
+}
+
 export class CoinEngine {
   private renderer: WebGLRenderer
   private scene = new Scene()
@@ -177,14 +229,14 @@ export class CoinEngine {
   private postCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private trailMat: ShaderMaterial
   private postMat: ShaderMaterial
-  private sceneRT = new WebGLRenderTarget(1, 1)
-  private trailRT = [0, 1].map(() => new WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))
+  private sceneRT = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
+  private trailRT = [0, 1].map(() => new WebGLRenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))
   private ping = 0
   private coin = new Group()
-  private objects: Shaped[] = []
-  private current = 0
+  private objects!: Record<Subject, Shaped>
+  private current: Subject = 'coin'
   /** Object fading out while `current` fades in (scale crossfade), and its progress. */
-  private leaving: number | null = null
+  private leaving: Subject | null = null
   private fade = 1
   private back: MeshStandardMaterial
   private key: SpotLight
@@ -196,16 +248,22 @@ export class CoinEngine {
   private dummy = new Object3D()
   private orbit = 0
   private textures: Texture[] = []
-  private scan: Face[]
-  private scanIndex = 0
+  private photo!: { frame: Mesh; print: Mesh<PlaneGeometry, MeshBasicMaterial> }
+  private photoTex: CanvasTexture | null = null
+  private photoJob = 0
   private raf = 0
   private last = 0
   private time = 0
-  // Rotation is the flip state plus a gentle sway layered on top.
+  // Rotation is the turn state plus the lean toward the mouse.
   private flipX = 0
   private flipY = 0
   private flip: Flip | null = null
-  private nextFlip = 1.2
+  /** 0 at rest, 1 while an object is under the scanner: drives its slow look-around, the rings and the debris. */
+  private inspect = 0
+  private inspectTime = 0
+  private sweep = 0
+  private around = 0
+  private lens = 0
   private angularSpeed = 0
   private glitch = 0
   private grade = 0
@@ -216,35 +274,34 @@ export class CoinEngine {
   private tintGoal = new Color(1, 1, 1)
   private phase: Phase = 'idle'
   private visible = true
-  private anchors: Anchor[] = []
-  private overlay: Overlay | null = null
+  private box = [0, 0, 1, 1]
   private observer: ResizeObserver
   private io: IntersectionObserver
   private reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   // The object leans toward the mouse; smoothed so it reads as weight, not jitter.
   private pointer = { x: 0, y: 0 }
+  private pointerUv = [-1, -1]
   private tilt = { x: 0, y: 0 }
   private onPointer = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return
     const r = this.canvas.getBoundingClientRect()
     this.pointer.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2)))
+    this.pointerUv = [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]
     this.pointer.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2)))
   }
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, private corners: SVGPathElement[] = []) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
-    this.renderer.toneMapping = ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.3
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.outputColorSpace = SRGBColorSpace
     this.scene.background = new Color(0x000000)
     const pmrem = new PMREMGenerator(this.renderer)
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    this.scene.environment = pmrem.fromScene(studio(), 0.015).texture
     pmrem.dispose()
     this.camera.position.set(0, 0, CAMERA_Z)
 
     // Hard key light near the lens that slowly sweeps across the relief.
-    this.key = new SpotLight(0xffffff, 520, 26, 0.5, 0.6, 1)
+    this.key = new SpotLight(0xffffff, 75, 26, 0.5, 0.6, 1)
     this.key.position.set(-1.8, 2.6, 6.5)
     this.key.target = this.coin
     this.rim = new PointLight(0xffffff, 55, 12)
@@ -252,49 +309,115 @@ export class CoinEngine {
     this.scene.add(this.key, this.rim)
 
     const rough = roughness()
-    const metal = { metalness: 1, roughness: 0.4, roughnessMap: rough, envMapIntensity: 0.85 }
-    const front = frontFace(), back = backFace(), side = edge()
-    this.scan = scanFaces()
-    this.textures.push(front.map, front.bump, back.map, back.bump, side, rough, ...this.scan.flatMap(f => [f.map, f.bump]))
+    const metal = { metalness: 1, roughness: 0.34, roughnessMap: rough, envMapIntensity: 1 }
+    const dark = () => new MeshStandardMaterial({ metalness: 1, roughness: 0.42, color: 0x4a4a50 })
+    const bright = () => new MeshStandardMaterial({ metalness: 1, roughness: 0.2, color: 0xf2f2f5 })
+    const front = frontFace(), back = backFace(), side = edge(), bank = bankCard(), label = parcelLabel()
+    this.textures.push(side, rough, ...[front, back, bank, label].flatMap(f => [f.map, f.bump]))
 
-    // 0: the coin.
+    // The coin. Its edge is bevelled, so the rim catches a line of light.
     this.back = new MeshStandardMaterial({ ...metal, map: back.map, bumpMap: back.bump, bumpScale: 3.2 })
+    const frontMat = new MeshStandardMaterial({ ...metal, map: front.map, bumpMap: front.bump, bumpScale: 3.2 })
     const coinGeo = new CylinderGeometry(RADIUS, RADIUS, HALF_DEPTH * 2, 180, 1)
     coinGeo.rotateX(Math.PI / 2)
-    const ring = Array.from({ length: 24 }, (_, i) => new Vector3(Math.cos((i / 24) * TAU) * RADIUS, Math.sin((i / 24) * TAU) * RADIUS, 0))
-    this.objects.push({
-      mesh: new Mesh(coinGeo, [
-        new MeshStandardMaterial({ ...metal, map: side, bumpMap: side, bumpScale: 1.5 }),
-        new MeshStandardMaterial({ ...metal, map: front.map, bumpMap: front.bump, bumpScale: 3.2 }),
-        this.back,
-      ]),
-      outline: ring,
-    })
-    // 1-3: card, SIM, envelope (extruded, bevelled slabs).
-    const slab = (face: Face, w: number, h: number, r: number, clip = 0): Shaped => {
-      this.textures.push(face.map, face.bump)
-      const geo = new ExtrudeGeometry(cardShape(w, h, r, clip), { depth: 0.07, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 3, curveSegments: 10 })
-      geo.center()
-      // Planar UVs across the face so the canvas maps edge to edge.
-      const pos = geo.attributes.position, uv = geo.attributes.uv
-      for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5)
-      uv.needsUpdate = true
-      const mesh = new Mesh(geo, [
-        new MeshStandardMaterial({ ...metal, map: face.map, bumpMap: face.bump, bumpScale: 2.4 }),
-        new MeshStandardMaterial({ ...metal, color: 0x9a9aa0 }),
-      ])
-      const hw = w / 2 + 0.03, hh = h / 2 + 0.03
-      return { mesh, outline: [new Vector3(-hw, -hh, 0), new Vector3(hw, -hh, 0), new Vector3(hw, hh, 0), new Vector3(-hw, hh, 0)] }
+    const coin = new Group()
+    coin.add(new Mesh(coinGeo, [new MeshStandardMaterial({ ...metal, map: side, bumpMap: side, bumpScale: 1.5 }), frontMat, this.back]))
+    for (const z of [-HALF_DEPTH, HALF_DEPTH]) {
+      const lip = new Mesh(new TorusGeometry(RADIUS - 0.012, 0.022, 10, 180), bright())
+      lip.position.z = z
+      coin.add(lip)
     }
-    this.objects.push(slab(bankCard(), 3.3, 2.08, 0.18), slab(simCard(), 2.6, 1.73, 0.12, 0.42), slab(envelope(), 3.1, 2.07, 0.06))
-    this.objects.forEach((o, i) => { o.mesh.visible = i === 0; this.coin.add(o.mesh) })
+
+    const extrude = (shape: Shape, depth: number, bevel = 0.03) => {
+      const geo = new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 24 })
+      geo.translate(0, 0, -depth / 2)
+      return geo
+    }
+    // Large flat faces: darker and softer than the edges, so they keep their shape under the key light.
+    const slab = () => new MeshStandardMaterial({ metalness: 1, roughness: 0.46, color: 0x68686f, bumpMap: rough, bumpScale: 0.25 })
+    const plain = () => new MeshStandardMaterial({ ...metal, roughnessMap: null, roughness: 0.36, color: 0xb9b9bf })
+
+    // Link: two interlocked chain links on the diagonal.
+    const link = new Group()
+    for (const i of [-1, 1]) {
+      const m = new Mesh(new TubeGeometry(new LinkCurve(0.42, 0.46), 160, 0.165, 28, true), plain())
+      m.position.x = i * 0.7
+      m.rotation.x = i * 0.72
+      link.add(m)
+    }
+    link.rotation.z = 0.6
+
+    // SMS: a bubble with raised lines of text; the last one is the link everyone is asked to tap.
+    const message = new Group()
+    message.add(new Mesh(extrude(bubbleShape(3, 1.95, 0.42), 0.16, 0.05), [slab(), bright()]))
+    const line = (x: number, y: number, w: number, mat: MeshStandardMaterial) => {
+      const m = new Mesh(new CapsuleGeometry(0.075, w, 8, 20), mat)
+      m.rotation.z = Math.PI / 2
+      m.scale.z = 0.7
+      m.position.set(x + w / 2, y, 0.13)
+      message.add(m)
+    }
+    line(-1.05, 0.5, 2.1, dark()); line(-1.05, 0.13, 1.6, dark()); line(-1.05, -0.42, 1.25, bright())
+
+    // E-mail: an envelope with a real flap, sealed with a small Panoptes coin.
+    const mail = new Group()
+    mail.add(new Mesh(extrude(cardShape(3.2, 2.1, 0.1), 0.1, 0.03), [slab(), bright()]))
+    const flap = new Shape()
+    flap.moveTo(-1.56, 1.03); flap.lineTo(1.56, 1.03); flap.lineTo(0.12, -0.2); flap.quadraticCurveTo(0, -0.3, -0.12, -0.2); flap.closePath()
+    const flapMesh = new Mesh(extrude(flap, 0.03, 0.022), new MeshStandardMaterial({ metalness: 1, roughness: 0.28, color: 0x9c9ca3 }))
+    flapMesh.position.z = 0.115
+    mail.add(flapMesh)
+    for (const i of [-1, 1]) {
+      const fold = new Mesh(new BoxGeometry(1.75, 0.018, 0.02), dark())
+      fold.position.set(i * 0.93, -0.52, 0.083)
+      fold.rotation.z = i * -0.66
+      mail.add(fold)
+    }
+    const seal = new Mesh(new CylinderGeometry(0.34, 0.34, 0.08, 72).rotateX(Math.PI / 2), [bright(), frontMat, frontMat])
+    seal.position.set(0, -0.16, 0.2)
+    mail.add(seal)
+
+    // Bank card.
+    const cardGeo = extrude(cardShape(3.3, 2.08, 0.18), 0.05, 0.02)
+    const pos = cardGeo.attributes.position, uv = cardGeo.attributes.uv
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 3.34 + 0.5, pos.getY(i) / 2.12 + 0.5)
+    const card = new Mesh(cardGeo, [new MeshStandardMaterial({ ...metal, map: bank.map, bumpMap: bank.bump, bumpScale: 2.4 }), bright()])
+
+    // Parcel: taped box with a shipping label, seen from a corner.
+    const parcel = new Group()
+    parcel.add(new Mesh(new RoundedBoxGeometry(2.1, 1.5, 1.6, 5, 0.05), new MeshStandardMaterial({ metalness: 1, roughness: 0.5, color: 0xa2a2a8 })))
+    const tape = new Mesh(new RoundedBoxGeometry(0.34, 1.52, 1.62, 3, 0.05), bright())
+    const labelMesh = new Mesh(new PlaneGeometry(0.72, 0.52), new MeshStandardMaterial({ metalness: 0.2, roughness: 0.6, map: label.map }))
+    labelMesh.position.set(0.6, -0.32, 0.805)
+    parcel.add(tape, labelMesh)
+    parcel.rotation.set(0.42, -0.62, 0)
+
+    // The user's own picture in a thin metal frame. Its texture arrives with setPicture().
+    const image = new Group()
+    const frame = new Mesh(extrude(cardShape(2.4, 2.4, 0.08), 0.06), bright())
+    const print = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x2a2a2e }))
+    print.position.z = 0.066
+    image.add(frame, print)
+    this.photo = { frame, print }
+
+    this.objects = {
+      coin: { mesh: coin, outline: Array.from({ length: 24 }, (_, i) => new Vector3(Math.cos((i / 24) * TAU) * RADIUS, Math.sin((i / 24) * TAU) * RADIUS, 0)) },
+      link: { mesh: link, outline: outlineOf(2.9, 2.5, 0.3) },
+      message: { mesh: message, outline: outlineOf(3.1, 2.75) },
+      mail: { mesh: mail, outline: outlineOf(3.26, 2.16) },
+      card: { mesh: card, outline: outlineOf(3.34, 2.12) },
+      parcel: { mesh: parcel, outline: outlineOf(2.7, 2.5, 0.5) },
+      image: { mesh: image, outline: outlineOf(2.46, 2.46) },
+    }
+    message.position.y = 0.18
+    for (const [name, o] of Object.entries(this.objects)) { o.mesh.visible = name === 'coin'; this.coin.add(o.mesh) }
     this.scene.add(this.coin)
 
     // Gyro rings with tick marks: white, unlit, so they streak in the trail.
     const ringDefs = [{ r: 2.15, tube: 0.007, tiltX: 1.22, tiltY: 0.25 }, { r: 2.45, tube: 0.005, tiltX: -1.05, tiltY: -0.5 }]
     for (const def of ringDefs) {
       const g = new Group()
-      const mat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+      const mat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
       this.ringMats.push(mat)
       g.add(new Mesh(new TorusGeometry(def.r, def.tube, 6, 240), mat))
       const ticks = new InstancedMesh(new BoxGeometry(0.018, 0.09, 0.018), mat, 36)
@@ -313,11 +436,11 @@ export class CoinEngine {
     this.scene.add(this.rings)
 
     // Metal debris orbiting on tilted paths.
-    const N = this.reduced ? 24 : 70
+    const N = this.reduced ? 16 : 40
     this.debris = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ ...metal, roughness: 0.3 }), N)
     for (let i = 0; i < N; i++) {
       this.debrisSeed.push({
-        r: 1.85 + Math.random() * 1.1, incl: (Math.random() - 0.5) * 1.4, node: Math.random() * TAU,
+        r: 2.1 + Math.random() * 0.95, incl: (Math.random() - 0.5) * 1.4, node: Math.random() * TAU,
         phase: Math.random() * TAU, speed: 0.5 + Math.random() * 0.9, spin: Math.random() * 4, size: 0.018 + Math.random() * 0.05,
       })
     }
@@ -332,7 +455,8 @@ export class CoinEngine {
       uniforms: {
         tScene: { value: null }, uRes: { value: [1, 1] }, uTime: { value: 0 }, uGlitch: { value: 0 }, uScan: { value: 0 },
         uDot: { value: 7 }, uSplit: { value: 0.56 }, uBloom: { value: 0.9 }, uGrade: { value: 0 }, uGradeAmt: { value: 0 },
-        uTint: { value: this.tint },
+        uTint: { value: this.tint }, uBox: { value: this.box }, uSweep: { value: 0 }, uAlive: { value: 0 },
+        uPointer: { value: this.pointerUv }, uLens: { value: 0 },
       },
     })
     this.postScene.add(this.quad)
@@ -346,50 +470,71 @@ export class CoinEngine {
     this.raf = requestAnimationFrame(this.frame)
   }
 
-  setAnchors(anchors: Anchor[], overlay?: Overlay) {
-    this.anchors = anchors
-    this.overlay = overlay ?? null
-  }
-
-  setPhase(phase: Phase, level?: Level, risk?: number | null) {
+  setPhase(phase: Phase, subject: Subject, level?: Level, risk?: number | null) {
     if (phase === this.phase && phase !== 'result') return
     this.phase = phase
+    const upright = Math.round(this.flipX / TAU) * TAU
     if (phase === 'result' && level) {
-      this.setBack(backFace(level, risk), true)
+      this.setBack(backFace(level, risk))
       this.tintGoal.setRGB(...TINT[level])
       this.back.color.setRGB(...TINT[level]).lerp(new Color(1, 1, 1), 0.55).multiplyScalar(0.85)
-      // Land on the coin's back face after two more turns, upright, a little
-      // off-axis so the key light does not blow the verdict out.
+      // Land on the coin's back, a little off-axis so the key light does not blow the verdict out.
       const rest = Math.PI - 0.32
-      const toY = Math.ceil((this.flipY - rest) / TAU) * TAU + rest + TAU * 2
-      const toX = Math.round(this.flipX / TAU) * TAU
-      this.flip = { fromX: this.flipX, toX, fromY: this.flipY, toY, t: 0, dur: this.reduced ? 0.6 : 1.5, lift: this.reduced ? 0 : 0.4, land: true, morph: 0 }
+      this.turn(Math.ceil((this.flipY - rest) / TAU) * TAU + rest + (this.reduced ? 0 : TAU), upright, this.reduced ? 0.6 : 1.3, 'coin')
+      return
+    }
+    this.tintGoal.setRGB(...TINT.idle)
+    if (phase === 'scanning') {
+      // One decisive turn from wherever the coin rests; the object faces the camera at the end.
+      this.turn((Math.floor(this.flipY / TAU + 0.25) + 1) * TAU, upright, this.reduced ? 0.6 : 0.95, subject)
+      this.grade = Math.random() < 0.5 ? 1 : 2
+      this.inspectTime = 0
+      this.sweep = 0
     } else {
-      this.tintGoal.setRGB(...TINT.idle)
-      if (phase === 'idle') {
-        this.setBack(backFace(), true)
-        this.back.color.setRGB(1, 1, 1)
-        const toY = Math.round(this.flipY / TAU) * TAU, toX = Math.round(this.flipX / TAU) * TAU
-        this.flip = { fromX: this.flipX, toX, fromY: this.flipY, toY, t: 0, dur: 0.8, lift: 0, land: true, morph: 0 }
-        this.nextFlip = this.time + 2
-      } else {
-        this.flip = null
-        this.nextFlip = this.time
+      this.setBack(backFace())
+      this.back.color.setRGB(1, 1, 1)
+      if (this.current !== 'coin' || Math.abs(this.flipY - Math.round(this.flipY / TAU) * TAU) > 0.01) {
+        this.turn(Math.round(this.flipY / TAU) * TAU, upright, 0.8, 'coin')
       }
     }
   }
 
-  /** Swap the coin's back face; `own` faces are disposed when replaced. */
+  private turn(toY: number, toX: number, dur: number, morph: Subject) {
+    this.flip = { fromX: this.flipX, toX, fromY: this.flipY, toY, t: 0, dur, lift: this.reduced ? 0 : 0.22, morph }
+  }
+
+  /** The user's picture, drawn locally; it is never uploaded from here. */
+  setPicture(file: Blob | null) {
+    const job = ++this.photoJob
+    if (!file) return
+    void picture(file).then(tex => {
+      if (job !== this.photoJob) { tex?.dispose(); return }
+      if (!tex) return
+      this.photoTex?.dispose()
+      this.photoTex = tex
+      const { width, height } = tex.image as HTMLCanvasElement
+      const k = Math.min(2.9 / width, 2.7 / height), w = Math.max(width * k, 0.5), h = Math.max(height * k, 0.5)
+      this.photo.print.material.map = tex
+      // Below full white, so a bright screenshot does not bloom away its own text.
+      this.photo.print.material.color.setScalar(0.62)
+      this.photo.print.material.needsUpdate = true
+      this.photo.print.scale.set(w, h, 1)
+      this.photo.frame.scale.set((w + 0.1) / 2.4, (h + 0.1) / 2.4, 1)
+      this.objects.image.outline = outlineOf(w + 0.16, h + 0.16)
+    })
+  }
+
+  /** Swap the coin's back face and free the previous one. */
   private ownedBack: Face | null = null
-  private setBack(face: Face, own: boolean) {
+  private setBack(face: Face) {
     this.back.map = face.map
     this.back.bumpMap = face.bump
     this.back.needsUpdate = true
-    if (this.ownedBack && this.ownedBack !== face) { this.ownedBack.map.dispose(); this.ownedBack.bump.dispose() }
-    this.ownedBack = own ? face : null
+    if (this.ownedBack) { this.ownedBack.map.dispose(); this.ownedBack.bump.dispose() }
+    this.ownedBack = face
   }
 
-  private show(i: number) {
+  private show(i: Subject) {
     if (i === this.current) return
     if (this.leaving !== null) this.endFade()
     this.leaving = this.current
@@ -441,29 +586,6 @@ export class CoinEngine {
     return new Vector3(0, 0, 1).applyQuaternion(this.coin.quaternion).z
   }
 
-  private startFlip(scanning: boolean) {
-    const r = Math.random()
-    const alongX = scanning ? Math.random() < 0.4 : r < 0.3
-    // Scanning whips one to three and a half turns; idle does one or two full turns.
-    const turn = scanning ? Math.PI * [1, 3][Math.floor(Math.random() * 2)] : TAU
-    const dir = Math.random() < 0.5 ? -1 : 1
-    if (scanning && this.current === 0 && this.facing() > 0) {
-      // The coin's back is hidden: give it the next identity to reveal.
-      this.setBack(this.scan[this.scanIndex % this.scan.length], false)
-      this.scanIndex++
-    }
-    // Every flip moves to the next object in order: coin → card → SIM → mail → coin.
-    const morph: number | null = (this.current + 1) % this.objects.length
-    // Pick a colour grade for this flip (or none).
-    const g = Math.random()
-    this.grade = scanning ? (g < 0.4 ? 2 : g < 0.8 ? 1 : 0) : g < 0.35 ? 1 : g < 0.5 ? 2 : 0
-    this.flip = {
-      fromX: this.flipX, toX: this.flipX + (alongX ? turn * dir : 0),
-      fromY: this.flipY, toY: this.flipY + (alongX ? 0 : turn * dir),
-      t: 0, dur: scanning ? 0.6 + Math.random() * 0.2 : 1.4, lift: scanning ? 0.12 : 0.28, land: false, morph,
-    }
-  }
-
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame)
     const dt = Math.min((now - (this.last || now)) / 1000, 0.05)
@@ -473,46 +595,43 @@ export class CoinEngine {
     const scanning = this.phase === 'scanning'
     const prevX = this.flipX, prevY = this.flipY
 
-    if (this.reduced && scanning) {
-      // No snaps for reduced motion: a slow, steady turn.
-      this.flipY += 0.7 * dt
-    } else if (this.flip) {
+    if (this.flip) {
       const F = this.flip
       F.t = Math.min(F.t + dt / F.dur, 1)
-      const e = F.land ? easeOutCubic(F.t) : scanning ? easeSnap(F.t) : easeInOutSine(F.t)
+      const e = easeTurn(F.t)
       this.flipX = F.fromX + (F.toX - F.fromX) * e
       this.flipY = F.fromY + (F.toY - F.fromY) * e
       this.coin.position.y = Math.sin(F.t * Math.PI) * F.lift
-      // Morph while edge-on, so the swap hides inside the motion.
-      if (F.morph !== null && (Math.abs(this.facing()) < 0.5 || F.t > 0.45)) { this.show(F.morph); F.morph = null }
-      if (F.t >= 1) {
-        this.flip = null
-        this.coin.position.y = 0
-        this.nextFlip = this.time + (scanning ? 0.15 + Math.random() * 0.15 : 2.6 + Math.random() * 1.4)
-      }
-    } else if (!this.reduced && this.phase !== 'result' && this.time >= this.nextFlip) {
-      this.startFlip(scanning)
+      // Swap while edge-on, so it hides inside the motion.
+      if (F.morph !== null && (Math.abs(this.facing()) < 0.4 || F.t > 0.5)) { this.show(F.morph); F.morph = null }
+      if (F.t >= 1) { this.flip = null; this.coin.position.y = 0 }
     }
 
     this.stepFade(dt)
 
     const turned = Math.hypot(this.flipX - prevX, this.flipY - prevY) / Math.max(dt, 1e-3)
     this.angularSpeed += (turned - this.angularSpeed) * Math.min(dt * 12, 1)
-    // Sway: a slow drift so the object never looks frozen while holding.
     const ease = Math.min(dt * 4, 1)
     this.tilt.x += (this.pointer.y * 0.22 - this.tilt.x) * ease
     this.tilt.y += (this.pointer.x * 0.3 - this.tilt.y) * ease
-    this.coin.rotation.x = this.flipX + Math.sin(this.time * 0.6) * 0.1 - 0.06 + this.tilt.x
-    this.coin.rotation.y = this.flipY + Math.sin(this.time * 0.45) * 0.16 + 0.22 + this.tilt.y
-    this.coin.rotation.z = Math.sin(this.time * 0.4) * 0.05
-    this.key.position.x = -1.8 + Math.sin(this.time * 0.35) * 1.4
-    this.key.position.y = 2.6 + Math.cos(this.time * 0.27) * 0.7
+    // Under the scanner the object shows both its sides, slowly; at rest nothing moves by itself.
+    const looking = scanning && !this.flip
+    this.inspect += ((looking ? 1 : 0) - this.inspect) * Math.min(dt * 3, 1)
+    if (looking) { this.inspectTime += dt; this.sweep += dt * (this.reduced ? 1.2 : 2.6) }
+    const look = this.reduced ? 0 : this.inspect
+    this.coin.rotation.x = this.flipX - 0.06 + this.tilt.x + Math.sin(this.inspectTime * 1.1) * 0.1 * look
+    this.coin.rotation.y = this.flipY + 0.22 + this.tilt.y + (Math.cos(this.inspectTime * 1.3) - 1) * 0.24 * look
+    this.key.position.x = -1.8 + this.tilt.y * 3
+    this.key.position.y = 2.6 - this.tilt.x * 3
 
     const flipping = this.angularSpeed > 3
-    // Orbits: rings precess, debris circles; both speed up with the action.
-    const pace = this.reduced ? 0.3 : scanning ? 3.2 : flipping ? 1.8 : 0.6
-    this.orbit += dt * pace
-    this.rings.children.forEach((g, i) => { g.rotation.z = this.orbit * (i ? -0.7 : 0.5); g.rotation.y += dt * pace * 0.05 * (i ? 1 : -1) })
+    // Rings and debris belong to the scan: they appear with it and are gone at rest.
+    this.around += ((scanning ? 1 : 0) - this.around) * Math.min(dt * 3.5, 1)
+    const pace = this.reduced ? 0.2 : 1.5
+    this.orbit += dt * pace * this.around
+    this.rings.visible = this.debris.visible = this.around > 0.01
+    this.rings.scale.setScalar(0.86 + 0.14 * this.around)
+    this.rings.children.forEach((g, i) => { g.rotation.z = this.orbit * (i ? -0.7 : 0.5) })
     this.rings.position.y = this.coin.position.y * 0.5
     // Rings lean less than the object: a hint of depth between the layers.
     this.rings.rotation.set(this.tilt.x * 0.45, this.tilt.y * 0.45, 0)
@@ -524,26 +643,28 @@ export class CoinEngine {
       const ty = y * cy - z * sy, tz = y * sy + z * cy
       this.dummy.position.set(x * cn - ty * sn, x * sn + ty * cn, tz)
       this.dummy.rotation.set(this.orbit * d.spin, this.orbit * d.spin * 0.7, 0)
-      this.dummy.scale.setScalar(d.size)
+      this.dummy.scale.setScalar(Math.max(d.size * this.around, 1e-4))
       this.dummy.updateMatrix()
       this.debris.setMatrixAt(i, this.dummy.matrix)
     })
     this.debris.instanceMatrix.needsUpdate = true
 
-    const burst = this.reduced ? 0 : scanning ? (flipping ? 1 : Math.sin(this.time * 11) > 0.5 ? 0.7 : 0.25) : flipping ? 0.45 : 0
+    const burst = this.reduced ? 0 : flipping && scanning ? 0.38 : 0
     this.glitch += (burst - this.glitch) * Math.min(dt * 12, 1)
-    const gradeGoal = this.reduced || this.phase === 'result' ? 0 : flipping ? 1 : scanning ? 0.25 : 0
-    this.gradeAmt += (gradeGoal - this.gradeAmt) * Math.min(dt * (gradeGoal > this.gradeAmt ? 14 : 4), 1)
-    this.scanAmt += ((scanning ? 1 : 0) - this.scanAmt) * Math.min(dt * 4, 1)
+    const gradeGoal = this.reduced || this.phase === 'result' ? 0 : flipping && scanning ? 0.85 : 0
+    this.gradeAmt += (gradeGoal - this.gradeAmt) * Math.min(dt * (gradeGoal > this.gradeAmt ? 14 : 5), 1)
+    this.scanAmt += ((looking ? 1 : 0) - this.scanAmt) * Math.min(dt * 6, 1)
+    this.lens += ((this.pointerUv[0] >= 0 && this.pointerUv[0] <= 1 && this.pointerUv[1] >= 0 && this.pointerUv[1] <= 1 ? 1 : 0) - this.lens) * ease
     this.tint.lerp(this.tintGoal, Math.min(dt * 3, 1))
-    const splitGoal = this.phase === 'result' && !this.flip ? 0.8 : 0.56
+    const splitGoal = this.phase === 'result' && !this.flip ? 0.8 : scanning ? 0.74 : 0.56
     this.split += (splitGoal - this.split) * Math.min(dt * 2, 1)
     this.rim.color.copy(this.tint)
-    this.ringMats.forEach(m => { m.color.copy(this.tint); m.opacity = scanning ? 0.85 : 0.5 })
+    this.ringMats.forEach(m => { m.color.copy(this.tint); m.opacity = 0.7 * this.around })
 
     // Trails only while the object whips round; holds stay crisp.
     const decay = this.reduced ? 0 : Math.min(this.angularSpeed / 12, 1) * 0.9
 
+    this.frameObject()
     this.renderer.setRenderTarget(this.sceneRT)
     this.renderer.render(this.scene, this.camera)
 
@@ -563,57 +684,35 @@ export class CoinEngine {
     u.uSplit.value = this.split
     u.uGrade.value = this.grade
     u.uGradeAmt.value = this.gradeAmt
+    u.uBox.value = this.box
+    u.uSweep.value = this.sweep
+    u.uAlive.value = this.reduced ? 0 : this.around
+    u.uPointer.value = this.pointerUv
+    u.uLens.value = this.lens
     this.quad.material = this.postMat
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.postScene, this.postCamera)
-    this.placeHud()
   }
 
-  /** Pin tags to the visible face, link them, and frame the object. */
-  private placeHud() {
+  /** Corner marks around the current object; the scanner bar stays inside them. */
+  private frameObject() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight
-    const toScreen = (v: Vector3): [number, number] => {
-      v.project(this.camera)
-      return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h]
-    }
+    if (!w || !h) return
     this.coin.updateMatrixWorld()
-    const facing = this.facing()
-    const side = facing >= 0 ? 1 : -1
-    const show = Math.max(0, Math.min(1, (Math.abs(facing) - 0.12) / 0.3))
-    const centre = toScreen(this.coin.localToWorld(new Vector3(0, 0, 0)))
-
-    const points = this.anchors.map(a => {
-      // On the back the face is mirrored, so mirror x to stay on the motif.
-      const p = toScreen(this.coin.localToWorld(new Vector3(a.x * RADIUS * side, a.y * RADIUS * 0.68, (HALF_DEPTH + 0.02) * side)))
-      a.el.style.transform = `translate3d(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px, 0)`
-      a.el.style.opacity = show.toFixed(2)
-      a.el.dataset.side = p[0] > w - 150 ? 'left' : p[0] < 150 ? 'right' : p[0] >= centre[0] ? 'right' : 'left'
-      return p
-    })
-
-    if (!this.overlay) return
-    this.overlay.lines.forEach((line, i) => {
-      const a = points[i], b = points[i + 1]
-      if (!a || !b) return
-      line.setAttribute('x1', a[0].toFixed(1)); line.setAttribute('y1', a[1].toFixed(1))
-      line.setAttribute('x2', b[0].toFixed(1)); line.setAttribute('y2', b[1].toFixed(1))
-      line.style.opacity = (show * 0.55).toFixed(2)
-    })
-    // Corner marks around the current object's on-screen bounds.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const o of this.objects[this.current].outline) {
-      for (const z of [-HALF_DEPTH, HALF_DEPTH]) {
-        const [x, y] = toScreen(this.coin.localToWorld(new Vector3(o.x, o.y, z)))
-        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
-      }
+      const v = this.coin.localToWorld(o.clone()).project(this.camera)
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
     }
     const pad = 16, L = 16
     x0 -= pad; y0 -= pad; x1 += pad; y1 += pad
+    this.box = [x0 / w, 1 - y1 / h, x1 / w, 1 - y0 / h]
     const d = [
       `M${x0},${y0 + L} V${y0} H${x0 + L}`, `M${x1 - L},${y0} H${x1} V${y0 + L}`,
       `M${x1},${y1 - L} V${y1} H${x1 - L}`, `M${x0 + L},${y1} H${x0} V${y1 - L}`,
     ]
-    this.overlay.corners.forEach((c, i) => c.setAttribute('d', d[i]))
+    this.corners.forEach((c, i) => c.setAttribute('d', d[i]))
   }
 
   dispose() {
@@ -621,6 +720,8 @@ export class CoinEngine {
     window.removeEventListener('pointermove', this.onPointer)
     this.observer.disconnect()
     this.io.disconnect()
+    this.photoJob++
+    this.photoTex?.dispose()
     this.textures.forEach(t => t.dispose())
     if (this.ownedBack) { this.ownedBack.map.dispose(); this.ownedBack.bump.dispose() }
     this.scene.traverse(o => {
