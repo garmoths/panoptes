@@ -140,7 +140,7 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
             screenshot_file = Path(get_settings().crawler_data_dir) / screenshot
             page.screenshot(path=str(screenshot_file), full_page=False, timeout=5000)
             screenshot_file.chmod(0o600)
-            return {'html': html, 'url': page.url, 'screenshot': screenshot}
+            return {'html': html, 'url': page.url, 'screenshot': screenshot, 'bytes': total}
         finally:
             browser.close()
 

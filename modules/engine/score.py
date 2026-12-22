@@ -26,6 +26,7 @@ from .domain_signals import domain_created, domain_registrar, domain_signals
 from .features import extract as extract_features
 from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, investment_signals, page_signals
+from .redirects import destination
 from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .source_match import source_signals
@@ -276,8 +277,11 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         found = _dedupe(apply_learned(found) if learned else found)
         return chain.combine(found) if chained else found
 
-    t = parse(url)
+    wrapper = parse(url)
+    t = parse(destination(url))
     signals = url_signals(t, trust=trust)
+    if t.registrable != wrapper.registrable and not is_trusted(t):
+        signals.append(Signal('hidden_destination', 8, f'Link {wrapper.registrable} gibi görünüyor ama {t.registrable} adresine gidiyor.'))
     page = None
     checked = ['url', 'brand']
     if fetch_mobile is True:
@@ -367,7 +371,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
 def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created, use_lists: bool = True) -> Result:
     t, signals, page, checked = collect_url(url, fetch=fetch, rdap=rdap)
     risk = squash(sum(s.weight for s in signals))
-    hits = feeds.listed_in(url) if use_lists else []
+    hits = feeds.listed_in(destination(url)) if use_lists else []
     if hits:
         risk = max(risk, min(99, 85 + 5 * len(hits)))
     blocked = is_blocked(page)
@@ -376,17 +380,29 @@ def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                   page.title if page and not blocked else '', checked, url)
 
 
+#: Links of one message that are opened.
+OPENED = 3
+
+
+def most_suspicious(urls: list[str]) -> list[str]:
+    """The links worth opening, judged by their addresses alone: harmless links in front must not hide a bad one."""
+    def look(url: str) -> float:
+        t = parse(destination(url))
+        return sum(s.weight for s in [*url_signals(t), *(() if is_trusted(t) else address_signals(t))])
+    return sorted(urls, key=look, reverse=True)[:OPENED]
+
+
 def analyze_text(text: str, kind: str, **kw) -> Result:
     mail = parse_email(text) if kind == 'email' else None
     if mail:
         # Headers are not the message: relay hosts and the recipient's address are no evidence.
         text, urls = f'{mail.name}\n{mail.subject}\n{mail.body}', mail.urls
         own = apply_learned(text_signals(text, urls) + sender_signals(mail))
-        urls = [*urls[:3], mail.domain]
+        urls = [*most_suspicious(urls), mail.domain]
     else:
         urls = extract_urls(text)
         own = apply_learned(text_signals(text, urls))
-        urls = urls[:3]
+        urls = most_suspicious(urls)
     best: Result | None = None
     for u in urls:
         r = analyze_url(u, **kw)

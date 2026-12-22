@@ -82,13 +82,17 @@ class Settings(BaseSettings):
     certstream_threshold: int = Field(40, validation_alias=_env('CERTSTREAM_THRESHOLD'))
 
     # ── Training dataset (modules/dataset) ────────────────────────────────
-    # Two runs a day (04:40 and 16:40): 2 x (400 + 150) = 1100 new samples a day.
+    # Collected daily at 16:40 until this week's budget is used up. 150 pages cost about 45 MB without screenshots.
     dataset_enabled: bool = True
+    # Most the collection may download per week, in MB. 0: collect nothing by itself.
+    dataset_weekly_mb: int = Field(40, ge=0)
+    # The big phishing lists (about 5 MB together) are downloaded again once they are this old.
+    feeds_max_age_hours: int = Field(24, ge=1)
     # Retrain daily from the lists already on disk and keep the new model only if it wins (modules/dataset/self_learning.py).
     self_learning: bool = True
-    dataset_phish_per_run: int = Field(400, ge=0, le=2000)
-    dataset_legit_per_run: int = Field(150, ge=0, le=2000)
-    dataset_screenshots: bool = True
+    dataset_phish_per_run: int = Field(100, ge=0, le=2000)
+    dataset_legit_per_run: int = Field(50, ge=0, le=2000)
+    dataset_screenshots: bool = False
     # USOM (Siber Güvenlik Başkanlığı) as a local-only phishing source. Off by default: its terms
     # forbid reproducing or redistributing the list without written permission. See modules/dataset/sources.py.
     dataset_usom: bool = False

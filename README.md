@@ -73,10 +73,12 @@ Measured with `python -m app.cli dataset-eval` on 518 reachable pages of the dat
 | Threshold | Detection | False positives |
 |---|---|---|
 | "suspicious" or worse (risk ≥ 30) | **96%** | 0.9% |
-| "dangerous" (risk ≥ 60) | 91% | 0.0% |
+| "dangerous" (risk ≥ 60) | 90% | 0.0% |
 
 Held-out half: 140 phishing / 109 legitimate pages.
 <!-- accuracy:end -->
+
+**What this number does not say:** the public lists it is measured on are mostly English pages imitating Meta, Instagram and Roblox. Phishing aimed at Turkey (fake market campaigns, "MASAK ceza sorgulama", investment sites) is harder and is still being collected.
 
 ## API
 

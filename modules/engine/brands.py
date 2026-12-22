@@ -54,6 +54,30 @@ BRANDS: tuple[Brand, ...] = (
     _b('Vodafone', 'vodafone.com.tr vodafone.com', 'vodafone'),
     _b('Türk Telekom', 'turktelekom.com.tr', 'turktelekom'),
     _b('Türk Hava Yolları', 'turkishairlines.com thy.com', 'turkishairlines milessmiles'),
+    # Türkiye: often imitated in fake shop, investment, car rental and "ceza sorgulama" sites
+    _b('BİM', 'bim.com.tr', 'bimaktuel bimmarket bimindirim'),
+    _b('A101', 'a101.com.tr', 'a101'),
+    _b('ŞOK Market', 'sokmarket.com.tr', 'sokmarket ceptesok'),
+    _b('Migros', 'migros.com.tr migros.ch', 'migros'),
+    _b('CarrefourSA', 'carrefoursa.com', 'carrefoursa'),
+    _b('Tarım Kredi Koop Market', 'tkkoop.com.tr tarimkredi.org.tr kooperatifmarket.com.tr', 'tarimkredi tkkoop koopmarket kooperatifmarket tarimkoop'),
+    _b('sahibinden.com', 'sahibinden.com', 'sahibinden'),
+    _b('BtcTurk', 'btcturk.com', 'btcturk'),
+    _b('Paribu', 'paribu.com', 'paribu'),
+    _b('ICRYPEX', 'icrypex.com', 'icrypex'),
+    _b('PayTR', 'paytr.com', 'paytr'),
+    _b('iyzico', 'iyzico.com', 'iyzico'),
+    _b('Tosla', 'tosla.com', 'tosla'),
+    _b('Koçfinans', 'kocfinans.com.tr', 'kocfinans'),
+    _b('Avis', 'avis.com.tr avis.com', 'avis'),
+    _b('Etstur', 'etstur.com', 'etstur'),
+    _b('Pegasus', 'flypgs.com', 'flypgs'),
+    _b('Togg', 'togg.com.tr', 'togg'),
+    _b('ASELSAN', 'aselsan.com aselsan.com.tr', 'aselsan'),
+    _b('TÜVTÜRK', 'tuvturk.com.tr', 'tuvturk'),
+    _b('MHRS', 'mhrs.gov.tr', 'mhrs'),
+    _b('UYAP', 'uyap.gov.tr', 'uyap'),
+    _b('Merkez Bankası', 'tcmb.gov.tr', 'tcmb'),
     # Global
     _b('PayPal', 'paypal.com paypal.me', 'paypal'),
     _b('Apple', 'apple.com icloud.com me.com', 'apple icloud appleid itunes'),
@@ -163,6 +187,17 @@ BRANDS: tuple[Brand, ...] = (
     _b('Riot Games', 'riotgames.com leagueoflegends.com', 'riotgames valorant'),
 )
 
+#: Free names that follow a home connection (dynamic DNS) or are given away without a check. Anyone gets one in a
+#: minute; an honest business does not send customers there.
+FREE_NAMES = frozenset('''
+duckdns.org ddns.net hopto.org zapto.org sytes.net myftp.org myftp.biz serveftp.com servehttp.com redirectme.net bounceme.net
+gotdns.ch webhop.me ddnsking.com 3utilities.com viewdns.net onthewifi.com giize.com mywire.org ooguy.com gleeze.com theworkpc.com
+loseyourip.com freeddns.org accesscam.org camdvr.org casacam.net kozow.com webredirect.org ddnsfree.com ddnsgeek.com 1cooldns.com
+4cloud.click bumbleshrimp.com blogdns.com dyndns.org homeip.net dnsalias.com homelinux.com is-a-geek.com my-homeip.de
+myonlineportal.net myonlineportal.ch mooo.com chickenkiller.com ignorelist.com strangled.net crabdance.com jumpingcrab.com
+dynv6.net nsupdate.info ydns.eu abrdns.com opik.net pc.ci xyz.ci cc.cd new.tg ccwu.cc eu.org
+'''.split())
+
 #: Platforms where anyone can publish a site under the platform's own domain.
 #: A brand name on these is never the brand's real site.
 SHARED_HOSTS = frozenset('''
@@ -175,7 +210,7 @@ amazonaws.com cloudfront.net googleusercontent.com storage.googleapis.com fireba
 web.core.windows.net blob.core.windows.net sharepoint.com wordpress.com wpcomstaging.com ngrok.io ngrok-free.app
 trycloudflare.com surge.sh hostingersite.com typedream.app codeanyapp.com lovable.app bubbleapps.io
 gitbook.io linktr.ee tr.ee beacons.ai contaboserver.net vultrusercontent.com
-'''.split())
+'''.split()) | FREE_NAMES
 
 #: Google, Microsoft, ... hosts that serve user content under the brand's own domain.
 USER_CONTENT_HOSTS = frozenset('sites.google.com docs.google.com forms.gle drive.google.com forms.office.com'.split())

@@ -7,13 +7,13 @@ from collections import Counter
 from rapidfuzz.distance import Levenshtein
 
 from .brand_links import vouched
-from .brands import BRANDS, SHARED_HOSTS, USER_CONTENT_HOSTS, Brand, known_good
+from .brands import BRANDS, FREE_NAMES, SHARED_HOSTS, USER_CONTENT_HOSTS, Brand, known_good
 from .signals import Signal, Target
 
 SUSPICIOUS_TLDS = frozenset('top xyz tk ml ga cf gq icu cyou click buzz rest monster sbs cfd bond lol zip mov work gdn quest support help'.split())
 #: Brand keywords that are also everyday words; they never count in a host on their own.
-AMBIGUOUS = frozenset('orange zoom slack ledger exodus kraken fidelity booking apple steam discord telegram target caixa irs aol okx seur interac itau vodafone uphold getir'.split())
-SHORTENERS = frozenset('bit.ly tinyurl.com t.co goo.gl is.gd cutt.ly rb.gy shorturl.at ow.ly s.id rebrand.ly tiny.cc v.gd t.ly bitly.ws'.split())
+AMBIGUOUS = frozenset('orange zoom slack ledger exodus kraken fidelity booking apple steam discord telegram target caixa irs aol okx seur interac itau vodafone uphold getir avis'.split())
+SHORTENERS = frozenset('bit.ly tinyurl.com t.co goo.gl is.gd cutt.ly rb.gy shorturl.at ow.ly lnkd.in s.id rebrand.ly tiny.cc v.gd t.ly bitly.ws'.split())
 LURE_WORDS = ('login', 'signin', 'sign-in', 'verify', 'verification', 'secure', 'account', 'update', 'confirm', 'unlock',
               'suspend', 'billing', 'wallet', 'recover', 'support', 'auth', 'session', 'webscr', 'giris', 'dogrula',
               'guncelle', 'odeme', 'sifre', 'hesap', 'onay', 'iade', 'kargo', 'teslimat', 'ceza', 'borc', 'aidat')
@@ -26,8 +26,14 @@ TOKEN_PATH = re.compile(r'/[a-z_-]*(?:login|signin|verify|account|auth|secure|gi
 #: The hosting platform's own pages, which customers cannot claim.
 PLATFORM_HOSTS = frozenset({'users.wix.com', 'manage.wix.com', 'support.wix.com'})
 #: Names that promise an investment; only counts for a domain under a year old (domain_signals).
-FINANCE_NAME = re.compile(r'invest|(?<!live)(?<!wood)stock(?!holm|ing|ist)|forex|crypto|kripto|yatirim|borsa|trading|trader|broker|vest$')
+FINANCE_NAME = re.compile(r'invest|(?<!live)(?<!wood)stock(?!holm|ing|ist)|forex|crypto|kripto|yatirim|borsa|trading|trader|broker|vest$|kazanc|finans|fonu|coin|cuzdan')
 HOMOGLYPHS = str.maketrans({'0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's'})
+
+
+#: Turkish offices that scams speak for ("MASAK ceza sorgulama", "e-Maliye", TOKİ applications). All of them live under .gov.tr.
+STATE = r'e?maliye|hazine|masak|msk|hmb|gib|uyap|mhrs|toki|tcmb|iskur|edevlet|sgk|vergi|eidari|eceza|egm'
+OFFICE = r'gov|sorgu|bilgi|form|basvuru|portal|vatandas|kurum|kamu|idar[ei]|bakanlig|randevu|destek|ceza|bildiri'
+FAKE_STATE = re.compile(rf'(?:{STATE})\w{{0,4}}(?:{OFFICE})|(?:{OFFICE})\w{{0,4}}(?:{STATE})|gov-?v?tr+(?![a-z])')
 
 
 def _entropy(s: str) -> float:
@@ -147,12 +153,19 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
                 s.append(Signal('lookalike', 45, f'{t.registrable}, {hit} adresine çok benziyor (taklit alan adı).'))
                 break
 
+    if not own and t.registrable != 'gov.tr' and not t.host.endswith(RESTRICTED) and not any(vouched(b.name, t.registrable) for b in BRANDS) \
+            and FAKE_STATE.search(host_text.replace('.', ' ').replace('-', '')):
+        s.append(Signal('fake_authority', 35, 'Adres bir devlet kurumunu çağrıştırıyor ama devlet siteleri .gov.tr ile biter.'))
+
     if t.host.startswith('xn--') or '.xn--' in t.host:
         s.append(Signal('punycode', 25, 'Alan adı, Latin harflerine benzeyen yabancı karakterler içeriyor (punycode).'))
     if t.suffix.split('.')[-1] in SUSPICIOUS_TLDS:
         s.append(Signal('suspicious_tld', 10, f'.{t.suffix} uzantısı oltalama sitelerinde sık kullanılıyor.'))
     if shared and t.host not in (t.registrable, 'www.' + t.registrable) and t.host not in PLATFORM_HOSTS:
-        s.append(Signal('shared_host', 18, f'Site, herkesin ücretsiz sayfa açabildiği {t.registrable} platformunda.'))
+        if t.registrable in FREE_NAMES:
+            s.append(Signal('free_name', 22, f'Site, herkesin kimlik göstermeden bir dakikada ad alabildiği {t.registrable} üzerinde; kurumlar bunu kullanmaz.'))
+        else:
+            s.append(Signal('shared_host', 18, f'Site, herkesin ücretsiz sayfa açabildiği {t.registrable} platformunda.'))
     if t.registrable in SHORTENERS:
         s.append(Signal('shortener', 12, 'Kısaltılmış link; gerçek hedef gizleniyor.'))
     if '@' in t.url.split('://', 1)[-1].split('/', 1)[0]:

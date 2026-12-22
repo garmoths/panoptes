@@ -16,6 +16,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
+from app import outbound
 from modules.engine import visual
 from modules.engine.cloaking import asks_secrets
 from modules.engine.domain_signals import domain_created
@@ -35,6 +36,7 @@ def screenshot(store: Store, key: str, url: str, profile: str = 'desktop') -> bo
                                  capture_output=True, text=True, timeout=45,
                                  env={**os.environ, 'CRAWLER_DATA_DIR': str(store.shot_dir)})
         result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
+        outbound.count_received(int(result.get('bytes') or 0))
     except (subprocess.TimeoutExpired, ValueError):
         return False
     return bool(result.get('screenshot')) and store.shot_path(key).exists()
@@ -173,11 +175,13 @@ def allocate(candidates: list[tuple[str, str]], known: set[str], n: int,
             return url
         return None
 
+    # The one Turkey-targeted list gets two turns a round: the global lists hold almost no Turkish phishing.
+    turns = [s for s in by_source for _ in range(2 if s == 'usom' else 1)]
     for relaxed in (False, True):
         progress = True
         while len(out) < n and progress:
             progress = False
-            for src in by_source:
+            for src in turns:
                 if len(out) >= n:
                     break
                 if not relaxed and taken[src] >= quota:
@@ -198,27 +202,34 @@ def allocate(candidates: list[tuple[str, str]], known: set[str], n: int,
 def pick_legit(candidates: list[tuple[str, str]], known: set[str], n: int) -> list[tuple[str, str]]:
     """Hard negatives (real login pages) first, then a random draw of the rest."""
     fresh = pick(candidates, known, len(candidates), shuffle=False)
-    first = HARD_NEGATIVE_SOURCES | {'user_report'}   # confirmed false alarms are the hardest negatives of all
+    # Confirmed false alarms are the hardest negatives of all; Turkish sites are who we must not accuse.
+    first = HARD_NEGATIVE_SOURCES | {'user_report', 'turkish'}
     hard = [r for r in fresh if r[1] in first]
     rest = [r for r in fresh if r[1] not in first]
     random.shuffle(rest)
     return (hard + rest)[:n]
 
 
-def run(n_phish: int, n_legit: int, *, screenshots: bool = True, store: Store | None = None) -> dict[str, int]:
+def run(n_phish: int, n_legit: int, *, screenshots: bool = True, store: Store | None = None, max_bytes: int | None = None) -> dict[str, int]:
+    """``max_bytes``: start no further page once this much was downloaded (pages already being read are finished)."""
     store = store or Store()
+    start = outbound.received()
+
+    def spent() -> bool:
+        return max_bytes is not None and outbound.received() - start >= max_bytes
     known = store.known()
     # Feeds list newest first: take the freshest, spread across sources and operators.
     rows = [(u, 1, s) for u, s in allocate(sources.phishing_candidates(), known, n_phish, store.cap_counts(label=1))]
     rows += [(u, 0, s) for u, s in pick_legit(sources.legit_candidates(), known, n_legit)]
+    random.shuffle(rows)   # a run that stops early still has both kinds
     logger.info('Dataset run: %d phishing and %d legitimate candidates', sum(r[1] for r in rows), sum(1 - r[1] for r in rows))
 
     with ThreadPoolExecutor(16) as pool:
-        samples = list(pool.map(lambda r: snapshot(*r), rows))
+        samples = [s for s in pool.map(lambda r: None if spent() else snapshot(*r), rows) if s is not None]
     if screenshots:
         live = [s for s in samples if s.alive]
         with ThreadPoolExecutor(3) as pool:
-            for s, ok in zip(live, pool.map(lambda s: screenshot(store, s.key, *shot_target(s)), live), strict=True):
+            for s, ok in zip(live, pool.map(lambda s: not spent() and screenshot(store, s.key, *shot_target(s)), live), strict=True):
                 s.screenshot = ok
                 if ok:
                     shot_hash(store, s)

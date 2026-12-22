@@ -15,6 +15,8 @@ def redirect_pool(monkeypatch, location):
             self.headers = {'Location': location} if first else {}
         def stream(self, *args, **kwargs):
             yield b'ok'
+        def tell(self):
+            return 2
         def close(self):
             pass
     class Pool:

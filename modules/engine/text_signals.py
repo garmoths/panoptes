@@ -1,8 +1,9 @@
 """Signals read from the words of an SMS or e-mail (Turkish and English)."""
 import re
 
+from .redirects import destination
 from .signals import Signal, fold, parse
-from .url_signals import brands_in
+from .url_signals import belongs, brands_in, is_trusted
 
 # Each pattern runs on ASCII-folded, lowercase text.
 PATTERNS: tuple[tuple[str, float, str, str], ...] = (
@@ -29,8 +30,8 @@ def text_signals(text: str, urls: list[str]) -> list[Signal]:
     # A brand named in the message while the link goes elsewhere is the classic smishing shape.
     named = brands_in(t)
     if named and urls:
-        for u in urls:
-            if parse(u).registrable not in named[0].domains:
+        for u in map(destination, urls):
+            if not is_trusted(parse(u)) and not any(belongs(parse(u), b) for b in named):
                 s.append(Signal('brand_text_offsite', 30, f'Mesaj {named[0].name} adına yazılmış ama link {parse(u).registrable} adresine gidiyor.'))
                 break
     return s

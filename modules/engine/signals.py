@@ -13,7 +13,7 @@ _extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)  # bundled
 #: Which of the engine's "eyes" produced a signal; the UI shows one tag per group.
 GROUPS = {
     'brand': {'brand_in_host', 'brand_in_path', 'lookalike', 'brand_other_tld', 'brand_login_offsite', 'brand_on_page',
-              'brand_login_title', 'mirrors_brand', 'brand_text_offsite', 'homoglyph_title', 'visual_brand',
+              'brand_login_title', 'mirrors_brand', 'brand_text_offsite', 'fake_authority', 'homoglyph_title', 'visual_brand',
               'sender_brand', 'sender_spoofed', 'source_brand_copy', 'brand_on_screen', 'brand_misspelled'},
     'content': {'card_form', 'password_form', 'form_offsite', 'form_php_drop', 'telegram_exfil', 'obfuscated_js', 'bare_login',
                 'hidden_from_search', 'crypto_drain', 'document_lure', 'redirect_stub', 'urgency', 'threat', 'reward', 'cargo',
@@ -60,7 +60,21 @@ def fold(text: str) -> str:
     return unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode().lower()
 
 
-URL_RE = re.compile(r'(?:https?://|www\.)[^\s<>"\'\]\)]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|top|xyz|site|online|shop|live|icu|click|link|app|dev|io|me|co|tr|ru|cn|tk|ml|ga|cf|gq|buzz|sbs|cfd|bond|lol|cyou|rest|monster)(?:/[^\s<>"\']*)?', re.I)
+URL_RE = re.compile(r"""(?:https?://|www\.)[^\s<>"'\]\)]+|(?<![\w@.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,18}\b(?:/[^\s<>"']*)?""", re.I)
+#: Country endings accepted without http:// in front. The others are too often Turkish words after a missing space ("geldi.de").
+BARE_COUNTRIES = frozenset('tr io me co ru cn tk ml ga cf gq cc tv ai gg vc ws pw su'.split())
+FILE_ENDINGS = frozenset({'zip', 'mov'})
+
+
+def _is_link(found: str) -> bool:
+    if found.lower().startswith(('http://', 'https://', 'www.')):
+        return True
+    host, slash, _ = found.partition('/')
+    ending = host.rpartition('.')[2]
+    if ending != ending.lower() and host != host.upper():
+        return False   # "geldi.Son" is a sentence without a space
+    suffix = parse(found).suffix
+    return bool(suffix) and ending.lower() not in FILE_ENDINGS and (len(ending) > 2 or ending.lower() in BARE_COUNTRIES or bool(slash))
 
 
 @lru_cache(maxsize=4096)
@@ -84,5 +98,6 @@ def extract_urls(text: str) -> list[str]:
     seen: dict[str, None] = {}
     for m in URL_RE.finditer(text or ''):
         u = m.group(0).rstrip('.,;:!?')
-        seen.setdefault(u, None)
-    return list(seen)[:10]
+        if _is_link(u):
+            seen.setdefault(u, None)
+    return list(seen)[:50]

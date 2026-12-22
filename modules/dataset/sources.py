@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 TRANCO_URL = 'https://tranco-list.eu/top-1m.csv.zip'
 TRANCO_CACHE = DATASET_DIR / 'tranco-500-5000.txt'
-TRANCO_MAX_AGE = 7 * 86400
+TRANCO_MAX_AGE = 60 * 86400     # a 10 MB download for a list of popular sites that hardly changes
 HEADERS = {'User-Agent': 'Panoptes-dataset/1.0 (+https://github.com/garmoths/panoptes)'}
 SOURCE_CACHE = DATASET_DIR / 'sources'
 LOGIN_PAGES = Path(__file__).with_name('data') / 'login_pages.txt'
@@ -69,6 +69,9 @@ biletix.com obilet.com enuygun.com pegasus.com.tr ajet.com sozcu.com.tr hurriyet
 eksisozluk.com donanimhaber.com technopat.net webtekno.com shiftdelete.net bein.com.tr exxen.com blutv.com
 gain.tv tod.tv iyzico.com param.com.tr tosla.com colendi.com bigpara.hurriyet.com.tr letgo.com arabam.com
 emlakjet.com hepsiemlak.com zingat.com kariyer.net yenibiris.com secretcv.com armut.com marti.tech bitaksi.com
+bim.com.tr sokmarket.com.tr tkkoop.com.tr carrefoursa.com btcturk.com paribu.com icrypex.com bitci.com paytr.com kocfinans.com.tr
+avis.com.tr garenta.com.tr enterprise.com.tr budget.com.tr sixt.com.tr yolcu360.com etstur.com jollytur.com tatilbudur.com
+togg.com.tr tuvturk.com.tr hmb.gov.tr toki.gov.tr mhrs.gov.tr tcmb.gov.tr aselsan.com spk.gov.tr iskur.gov.tr
 '''.split()
 
 

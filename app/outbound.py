@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import socket
+import threading
 import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -11,6 +12,21 @@ import urllib3
 
 class UnsafeTarget(ValueError):
     pass
+
+
+_received = 0
+_received_lock = threading.Lock()
+
+
+def received() -> int:
+    """Bytes this process has downloaded (as sent, before unpacking). Background jobs keep to a budget with it."""
+    return _received
+
+
+def count_received(size: int) -> None:
+    global _received
+    with _received_lock:
+        _received += size
 
 
 def validate_url(url, *, resolve=True):
@@ -115,6 +131,7 @@ def safe_request(method, url, *, headers=None, data=None, json_body=None, timeou
             raise requests.RequestException('Dış adrese bağlantı kurulamadı.') from exc
         finally:
             if response is not None:
+                count_received(response.tell())
                 response.close()
             pool.close()
     raise requests.TooManyRedirects('Çok fazla yönlendirme.')

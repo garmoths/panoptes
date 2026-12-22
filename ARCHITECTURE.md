@@ -70,6 +70,7 @@ Each module follows the same split:
 | File | Looks at | Examples |
 |---|---|---|
 | `url_signals.py` | the URL alone, no network | brand in a host the brand does not own, look-alike (`paypa1`, `garantibbva-com.top`), punycode, shared hosting (blogspot, pages.dev, …), random labels, hidden kit paths |
+| `redirects.py` | the link itself | the real destination inside google.com/url, youtube.com/redirect, l.facebook.com, AMP, Safe Links |
 | `page_signals.py` | the fetched HTML (`app/outbound.py`, SSRF-safe) | brand login form off-brand, card fields, form posting to another site, Telegram/Discord exfiltration, homoglyph titles, wallet-drain wording, redirect stubs |
 | `domain_signals.py` | RDAP registration date (IANA bootstrap, cached) | domain registered days ago |
 | `text_signals.py` | the words of an SMS or e-mail | cargo/penalty/reward scenarios, urgency, requests for passwords or codes, brand named while the link goes elsewhere |
@@ -89,7 +90,9 @@ The weights are summed and squashed into 0-100 (`risk = 100·(1 − e^(−Σ/K))
 | every 10 s | `app.discovery.tasks.tick` | discovery crawler step |
 | every 30 s | `app.workflow_tasks.deliver_outbox` | durable event delivery (transactional outbox) |
 | hourly | `app.workflow_tasks.check_watchlist` | notify users when a watched domain's IOC status changes |
-| every 6 h | `modules.engine.tasks.refresh_feeds` | download OpenPhish, PhishTank and Phishing Army (keyless) |
+| every 6 h | `modules.engine.tasks.refresh_feeds` | download OpenPhish; PhishTank and Phishing Army once a day (about 5 MB) |
+| daily | `modules.dataset.tasks.collect_daily` | new pages for the dataset, at most `DATASET_WEEKLY_MB` (40) a week |
+| every 3 h | `modules.dataset.tasks.learn` | retrain once a day from files on disk (`self_learning.py`) |
 | daily | `app.workflow_tasks.purge_expired_credentials` | housekeeping |
 
 Tasks are idempotent and use leases in the runtime store, so overlapping runs and multiple workers are safe. `acks_late` together with `task_reject_on_worker_lost` redelivers work after a crash.

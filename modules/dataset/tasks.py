@@ -1,8 +1,9 @@
-"""Dataset jobs (beat schedule in app/celery_app.py): collection twice a day, a weekly proposal."""
+"""Dataset jobs (beat schedule in app/celery_app.py): collection once a day within a weekly download budget, a weekly proposal."""
+from app import outbound
 from app.celery_app import celery_app
 from app.config import get_settings
 
-from . import collect, evaluate, loop, self_learning
+from . import budget, collect, evaluate, loop, self_learning
 from .store import Store
 
 
@@ -11,7 +12,14 @@ def collect_daily() -> dict[str, int] | None:
     s = get_settings()
     if not s.dataset_enabled:
         return None
-    result = collect.run(s.dataset_phish_per_run, s.dataset_legit_per_run, screenshots=s.dataset_screenshots)
+    left = budget.left(s.dataset_weekly_mb)
+    if left <= 0:
+        return None
+    before = outbound.received()
+    try:
+        result = collect.run(s.dataset_phish_per_run, s.dataset_legit_per_run, screenshots=s.dataset_screenshots, max_bytes=left)
+    finally:
+        budget.spend(outbound.received() - before)
     # Measure the engine on the grown set every run and raise the alarm if it got clearly worse;
     # training stays a reviewed, manual step.
     loop.check_drift(evaluate.run(record=True))

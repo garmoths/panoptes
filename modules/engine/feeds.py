@@ -7,6 +7,7 @@ import bz2
 import json
 import logging
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,8 +51,20 @@ def _lines(feed: Feed, body: bytes) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
 
 
+def _fresh(feed: Feed, hours: float) -> bool:
+    try:
+        return time.time() - (FEED_DIR / f'{feed.name}.txt').stat().st_mtime < hours * 3600
+    except OSError:
+        return False
+
+
+def due(hours: float) -> tuple[Feed, ...]:
+    """OpenPhish is 15 KB and changes all day; the big lists only once they are ``hours`` old."""
+    return tuple(f for f in FEEDS if f.name == 'openphish' or not _fresh(f, hours - 1))
+
+
 def refresh(feeds: tuple[Feed, ...] = FEEDS) -> dict[str, int]:
-    """Download every feed; a failing source keeps its previous copy."""
+    """Download these feeds; a failing source keeps its previous copy."""
     FEED_DIR.mkdir(parents=True, exist_ok=True)
     counts = {}
     for feed in feeds:

@@ -51,7 +51,7 @@ def combine(signals: list[Signal]) -> list[Signal]:
         weights = _cap(signals, LOGIN_PAGE | {'no_tls'}, weights)
     if not weights:
         return signals
-    if 'shared_host' in weights:
+    if 'shared_host' in weights or any(s.code == 'free_name' for s in signals):
         signals = [s for s in signals if s.code != 'old_domain']
     out = [replace(s, weight=round(weights[s.code], 2)) if s.code in weights else s for s in signals]
     return sorted(out, key=lambda s: (-s.weight, s.code))
