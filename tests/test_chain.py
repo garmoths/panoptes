@@ -29,7 +29,7 @@ def sig(code, weight):
     return Signal(code, weight, 'x')
 
 
-HOSTED = [sig('shared_host', 18), sig('risky_hosting', 10), sig('risky_dns', 8), sig('bulk_certificate', 10)]
+HOSTED = [sig('shared_host', 18), sig('risky_hosting', 10), sig('risky_dns', 8), sig('free_dns', 8)]
 
 
 def test_hosting_alone_is_never_suspicious():
@@ -41,7 +41,7 @@ def test_hosting_alone_is_never_suspicious():
 def test_hosting_backs_up_what_another_engine_found():
     lure = sig('brand_in_host', 45)
     out = combine([*HOSTED, lure])
-    assert lure in out and total(out) == pytest.approx(45 + 18 + 0.25 * 28)
+    assert lure in out and total(out) == pytest.approx(45 + 18 + 0.25 * 26)
     assert score.squash(total(out)) > score.squash(45)
 
 

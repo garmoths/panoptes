@@ -345,8 +345,8 @@ def network_signals(info: NetInfo | None, *, now: datetime | None = None, t: Tar
                 s.append(Signal('new_certificate', 12, f'Sitenin ilk TLS sertifikası yalnızca {max(days, 0)} gün önce alınmış.'))
         except ValueError:
             pass
-    if info.cert_bulk >= BULK_NAMES:
-        s.append(Signal('bulk_certificate', 10, f'Aynı sertifika {info.cert_bulk} farklı alan adını kapsıyor (toplu kayıt kalıbı).'))
+    # A certificate shared by many domains is measured but not scored: every free host has one, and
+    # leaving it out changed no verdict in the dataset (issue #11's own rule).
     if info.asn is not None and not own and str(info.asn) in risky_asns():
         s.append(Signal('risky_hosting', 10, f'Site, oltalamada sık görülen bir barındırma ağında ({info.as_name or "AS" + str(info.asn)}).'))
     providers = {ns_provider(n) for n in info.ns} - {''}

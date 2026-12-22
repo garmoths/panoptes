@@ -55,7 +55,7 @@ Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signa
 - **Optional learned model** (`dataset-train --model`): gradient-boosted one-feature trees on top of the rules. It is additive, so every decision names the three features that pushed hardest, and it never runs on trusted domains. Without the model file the engine is rules only.
 - **Message wording** for SMS and e-mail: cargo, penalty and reward scenarios, urgency, requests for passwords or codes.
 
-Signals also react to each other (`modules/engine/chain.py`): facts that describe the same circumstance (free hosting, its network, its DNS, its certificate) count once, and hosting alone never makes a page suspicious; it only backs up what another signal found.
+Signals also react to each other (`modules/engine/chain.py`): facts that describe the same circumstance (free hosting, its network, its DNS) count once, and hosting alone never makes a page suspicious; it only backs up what another signal found.
 
 Between checks the engine learns through events (`modules/engine/learning.py`). When an operator confirms a page, `threat.confirmed` goes through the durable outbox and the worker remembers hashes of its source code and the bot or server it sends data to, so the next copy is recognised under any address. Taking the confirmation back publishes `threat.withdrawn` and the page is forgotten. Only human decisions are published: the engine never learns from its own verdicts.
 

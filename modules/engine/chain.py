@@ -1,8 +1,8 @@
 """How the engines' findings support each other inside one check.
 
 Adding every weight up is wrong in one case: when several engines describe the *same* fact. A page on
-vercel.app is on shared hosting, on a "risky" network, behind a "risky" DNS provider and under a bulk
-certificate, four signals for one circumstance, and an honest portfolio there read as suspicious.
+vercel.app is on shared hosting, on a "risky" network and behind a "risky" DNS provider, three signals
+for one circumstance, and an honest portfolio there read as suspicious.
 
 * The hosting family counts once: its strongest signal in full, the others at a quarter.
 * Hosting is circumstantial. It keeps its weight when another engine found something (a brand, a form,
@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from .signals import Signal
 
-HOSTING = frozenset({'shared_host', 'risky_hosting', 'risky_dns', 'bulk_certificate', 'free_dns'})
+HOSTING = frozenset({'shared_host', 'risky_hosting', 'risky_dns', 'free_dns'})
 #: True of too many harmless pages to back anything up.
 NO_SUPPORT = HOSTING | {'no_tls', 'ml_model'}
 REPEAT = 0.25          # share kept by the second, third... signal of the family

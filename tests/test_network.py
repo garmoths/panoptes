@@ -137,13 +137,13 @@ def test_update_asn_table_downloads_and_validates(tmp_path, monkeypatch):
 
 # ── signals ──────────────────────────────────────────────────────────
 
-def test_new_and_bulk_certificates_and_risky_hosting_signals():
+def test_new_certificate_and_risky_hosting_signals_but_not_a_shared_certificate():
     info = net.NetInfo(cert_first=(NOW - timedelta(days=3)).isoformat()[:19], cert_bulk=25, asn=64500, as_name='BULLETPROOF-HOSTING')
     with net.using_risky({'64500': {'name': 'BULLETPROOF-HOSTING'}}):
         codes = {s.code: s for s in net.network_signals(info, now=NOW)}
-    assert set(codes) == {'new_certificate', 'bulk_certificate', 'risky_hosting'}
+    assert set(codes) == {'new_certificate', 'risky_hosting'}
     assert all(s.group == 'age' for s in codes.values())
-    assert '3 gün' in codes['new_certificate'].reason and '25 farklı' in codes['bulk_certificate'].reason
+    assert '3 gün' in codes['new_certificate'].reason
 
 
 def test_quiet_infrastructure_gives_no_signal():
@@ -196,7 +196,7 @@ def test_a_stub_fetcher_never_triggers_live_network_lookups(monkeypatch):
 def test_a_failing_lookup_never_breaks_a_check():
     _, signals, _, _ = engine.collect_url('https://kit.top/', fetch=lambda u: None, rdap=lambda r: None,
                                           network=lambda t: (_ for _ in ()).throw(RuntimeError('boom')))
-    assert not {'new_certificate', 'bulk_certificate', 'risky_hosting'} & {s.code for s in signals}
+    assert not {'new_certificate', 'risky_hosting'} & {s.code for s in signals}
 
 
 # ── dataset ──────────────────────────────────────────────────────────

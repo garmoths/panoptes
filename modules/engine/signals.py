@@ -20,7 +20,7 @@ GROUPS = {
                 'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking', 'ml_model',
                 'dmarc_fail', 'reply_to_differs', 'source_clone', 'known_actor', 'plain_password', 'cloudflare_warning', 'investment_lure'},
     # Domain age and infrastructure (certificate, hosting network): one 'eye' in the UI.
-    'age': {'new_domain', 'young_domain', 'old_domain', 'new_certificate', 'bulk_certificate', 'risky_hosting',
+    'age': {'new_domain', 'young_domain', 'old_domain', 'new_certificate', 'risky_hosting',
             'free_dns', 'risky_dns'},
 }
 
