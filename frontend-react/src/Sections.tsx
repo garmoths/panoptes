@@ -8,13 +8,14 @@ const REPO = 'https://github.com/garmoths/panoptes'
 const INSTALL = 'git clone https://github.com/garmoths/panoptes && cd panoptes && ./run.sh'
 
 const STEPS = [
-  { n: '01', title: 'Yapıştır', body: 'Şüpheli linki, SMS\'i ya da e-postayı olduğu gibi kutuya bırak. Ne olduğunu Panoptes kendisi anlar.' },
+  { n: '01', title: 'Yapıştır', body: 'Şüpheli linki, SMS\'i, e-postayı ya da ekran görüntüsünü olduğu gibi kutuya bırak. Ne olduğunu Panoptes kendisi anlar.' },
   { n: '02', title: 'Onlarca gözle bakar', body: 'Adresi, taklit edilen markayı, sayfanın içeriğini ve alan adının yaşını inceler; bilinen oltalama listeleriyle karşılaştırır.' },
   { n: '03', title: 'Tek hüküm verir', body: '0–100 arası bir risk skoru ve gerekçeleriyle net bir karar: güvenli, şüpheli ya da tehlikeli.' },
 ]
 
 const FAQ = [
   { q: 'Yapıştırdığım metin kaydediliyor mu?', a: 'Hayır. Metin yalnızca incelenir ve saklanmaz. Yanlış bir sonucu bildirirsen sadece incelenen adres kaydedilir. Hız için sadece alan adlarının kayıt bilgisi önbelleğe alınır.' },
+  { q: 'Ekran görüntüm nereye gidiyor?', a: 'Yalnızca Panoptes\'in sunucusuna. Görüntü bellekte okunur, diske yazılmaz ve başka bir servise gönderilmez. Okunan yazıyı kontrol etmeden önce sen görür ve düzeltebilirsin.' },
   { q: 'Linke tıklamadan nasıl inceliyor?', a: 'Sayfayı senin yerine Panoptes\'in sunucusu açar. Senin tarayıcın şüpheli siteye hiç bağlanmaz.' },
   { q: 'Ne kadar güvenebilirim?', a: 'Hiçbir araç kusursuz değildir. Panoptes her kararın gerekçesini gösterir; şüphen sürüyorsa kurumu resmî uygulamasından ya da bilinen numarasından doğrula.' },
   { q: 'Kurumum kullanabilir mi?', a: 'Evet. Kendi sunucunuza kurup API ile kendi sistemlerinize bağlayabilirsiniz. Belgeler /docs adresinde.' },

@@ -1,12 +1,13 @@
 """One endpoint for everything the UI checks: paste a link, SMS or e-mail."""
+from dataclasses import asdict
 from datetime import datetime
-
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
-from . import analyze, feeds, feedback
+from . import analyze, extract, feedback, feeds
 
 router = APIRouter(tags=['check'])
 
@@ -39,6 +40,31 @@ class CheckResponse(BaseModel):
 def check(body: CheckRequest) -> dict:
     """Runs the local engine (no API keys) and looks the URL up in the mirrored public feeds."""
     return analyze(body.text).to_dict()
+
+
+class ExtractResponse(BaseModel):
+    text: str = Field(description='What was read. Show it to the user before checking it: OCR can misread letters.')
+    source: str = Field(description='qr or image')
+    truncated: bool = Field(description='True when the text was cut to the 20000 characters /check accepts')
+
+
+@router.post('/extract', response_model=ExtractResponse, summary='Read a QR code or a screenshot',
+             openapi_extra={'requestBody': {'required': True, 'content': {
+                 'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
+async def extract_text(request: Request) -> dict:
+    """Send the file itself as the body (PNG, JPEG or WebP, up to 8 MB). It is read in memory and never stored.
+
+    A raw body on purpose: multipart parsing spools large uploads to a temporary file on disk.
+    """
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > extract.MAX_BYTES:
+            raise HTTPException(413, 'Dosya çok büyük. En fazla 8 MB olabilir.')
+    try:
+        return asdict(await run_in_threadpool(extract.from_file, bytes(data)))
+    except extract.Unreadable as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get('/feeds', summary='Mirrored public phishing feeds and their sizes')

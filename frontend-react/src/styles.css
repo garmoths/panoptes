@@ -91,8 +91,10 @@ h1 em {
 .actions { display: flex; align-items: center; gap: 10px; }
 kbd { font: 500 11px var(--mono); color: var(--faint); letter-spacing: .04em; }
 @media (hover: none) { kbd { display: none; } }
+.box[data-over='true'] { border-color: var(--soft); }
+.box .sources { display: flex; gap: 6px; margin-left: -8px; }
 .box .paste {
-  display: inline-flex; align-items: center; gap: 7px; margin-left: -8px;
+  display: inline-flex; align-items: center; gap: 7px;
   background: none; color: var(--muted); border: 1px solid transparent; border-radius: 8px;
   padding: 5px 8px; font-size: 13px; font-weight: 500;
 }
@@ -106,6 +108,8 @@ kbd { font: 500 11px var(--mono); color: var(--faint); letter-spacing: .04em; }
 .box button:active { transform: scale(.98); }
 .box button:disabled { background: #1c1c20; color: var(--faint); cursor: default; }
 
+
+.note { margin-top: 14px; font-size: 14px; color: var(--soft); }
 .examples { margin-top: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .examples button {
   background: none; border: 1px solid #2c2c32; border-radius: 999px; padding: 4px 12px;

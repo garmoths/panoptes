@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
-import { analyze, detectKind, type InputKind, type Verdict } from './lib/analyze'
+import { analyze, detectKind, readFile, type Extracted, type InputKind, type Verdict } from './lib/analyze'
 import Feedback from './Feedback'
 import Sections from './Sections'
 import Wordmark from './Wordmark'
@@ -15,6 +15,12 @@ const EXAMPLES: { label: string; text: string }[] = [
   { label: 'SMS', text: 'PTT: Kargonuz adres eksikligi nedeniyle teslim edilemedi. 24 saat icinde guncelleyin: http://ptt-kargo-tr.xyz/a' },
   { label: 'E-posta', text: 'Kimden: Guvenlik Ekibi <noreply@hesap-dogrulama.top>\nKonu: Hesabiniz askiya alindi\n\nSayin musterimiz, hesabinizda supheli giris tespit edildi. Hesabiniz 24 saat icinde kapatilacak. Hemen dogrulayin: http://hesap-dogrulama.top/login' },
 ]
+
+/** Shown with the text a file produced: the user confirms it before anything is checked. */
+const READ_NOTE: Record<Extracted['source'], string> = {
+  qr: 'QR kodun içinde bu var. Kontrol etmek için Enter\'a bas.',
+  image: 'Görüntüden bunu okuduk. Harfler karışabilir; özellikle linki karşılaştır, sonra kontrol et.',
+}
 
 const REPO = 'https://github.com/garmoths/panoptes'
 /** Reasons shown before "+N more": enough to explain, short enough to fit one screen. */
@@ -41,6 +47,10 @@ export default function App() {
   const [result, setResult] = useState<Verdict | null>(null)
   const [error, setError] = useState('')
   const [allReasons, setAllReasons] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [note, setNote] = useState('')
+  const [over, setOver] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLElement>(null)
@@ -64,16 +74,16 @@ export default function App() {
 
   const reset = () => {
     abort.current?.abort()
-    setResult(null); setError(''); setPhase('idle')
+    setResult(null); setError(''); setNote(''); setReading(false); setPhase('idle')
   }
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
-    if (!text.trim() || phase === 'scanning') return
+    if (!text.trim() || phase === 'scanning' || reading) return
     abort.current?.abort()
     const ctrl = new AbortController()
     abort.current = ctrl
-    setResult(null); setError(''); setAllReasons(false); setPhase('scanning')
+    setResult(null); setError(''); setNote(''); setAllReasons(false); setPhase('scanning')
     const started = performance.now()
     try {
       const v = await analyze(text, ctrl.signal)
@@ -105,6 +115,36 @@ export default function App() {
     input.current?.focus()
   }
 
+  const readUpload = async (file: File | undefined) => {
+    if (!file) return
+    reset()
+    const ctrl = new AbortController()
+    abort.current = ctrl
+    setText(''); setReading(true)
+    try {
+      const got = await readFile(file, ctrl.signal)
+      setText(got.text); setNote(READ_NOTE[got.source])
+      input.current?.focus()
+    } catch (err) {
+      if (!ctrl.signal.aborted) setError(err instanceof Error ? err.message : 'Dosya okunamadı.')
+    } finally {
+      if (!ctrl.signal.aborted) setReading(false)
+    }
+  }
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const file = e.clipboardData.files[0]
+    // Office apps put a picture next to copied text; the text is what the user meant.
+    if (!file || e.clipboardData.getData('text/plain')) return
+    e.preventDefault(); void readUpload(file)
+  }
+
+  const onDrop = (e: DragEvent<HTMLFormElement>) => {
+    setOver(false)
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault(); void readUpload(e.dataTransfer.files[0])
+  }
+
   return (
     <div className="page">
       <header className="nav">
@@ -120,25 +160,37 @@ export default function App() {
       <main className="hero">
         <section className="copy" data-phase={phase}>
           <h1>Oltaya düşmeden<br /><em>önce gör.</em></h1>
-          <p className="lede">Şüpheli bir link, SMS ya da e-posta mı geldi? Yapıştır, Panoptes saniyeler içinde tek bir hüküm versin.</p>
+          <p className="lede">Şüpheli bir link, SMS ya da e-posta mı geldi? Yapıştır ya da ekran görüntüsünü bırak; Panoptes saniyeler içinde tek bir hüküm versin.</p>
 
-          <form className="box" data-busy={phase === 'scanning'} onSubmit={submit}>
+          <form className="box" data-busy={phase === 'scanning' || reading} data-over={over} onSubmit={submit}
+            onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+            onDragLeave={() => setOver(false)} onDrop={onDrop}>
             <label htmlFor="q" className="sr-only">İncelenecek içerik</label>
             <textarea
               id="q" ref={input} rows={1} maxLength={20000} value={text} spellCheck={false}
-              placeholder="Link, SMS ya da e-posta yapıştır…"
+              placeholder={reading ? 'Dosya okunuyor…' : 'Link, SMS ya da e-posta yapıştır…'} readOnly={reading}
               onChange={e => { setText(e.target.value); if (phase === 'result' || error) reset() }}
-              onKeyDown={onKey}
+              onKeyDown={onKey} onPaste={onPaste}
             />
             <div className="box-bar">
               {kind
                 ? <span className="kind">{KIND_LABEL[kind]}</span>
-                : canPaste && (
-                  <button type="button" className="paste" onClick={paste}>
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="9" height="11.5" rx="1.5" /><path d="M6 2.5h4v2H6z" /></svg>
-                    Panodan yapıştır
-                  </button>
+                : (
+                  <span className="sources">
+                    {canPaste && (
+                      <button type="button" className="paste" onClick={paste} aria-label="Panodan yapıştır">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="9" height="11.5" rx="1.5" /><path d="M6 2.5h4v2H6z" /></svg>
+                        Yapıştır
+                      </button>
+                    )}
+                    <button type="button" className="paste" onClick={() => picker.current?.click()} aria-label="QR kod ya da ekran görüntüsü seç">
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><circle cx="6" cy="6.5" r="1" /><path d="M3 11.5l3-2.5 2 1.5 2.5-3 3 3" /></svg>
+                      QR / görüntü
+                    </button>
+                  </span>
                 )}
+              <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp"
+                onChange={e => { void readUpload(e.target.files?.[0]); e.target.value = '' }} />
               <span className="actions">
                 {text.trim() && phase !== 'scanning' && <kbd aria-hidden="true">Enter ↵</kbd>}
                 <button type="submit" disabled={!text.trim() || phase === 'scanning'}>
@@ -148,7 +200,9 @@ export default function App() {
             </div>
           </form>
 
-          {!result && !error && (
+          {note && <p className="note" role="status">{note}</p>}
+
+          {!result && !error && !note && !reading && (
             <p className="examples">
               Örnekle dene
               {EXAMPLES.map(ex => <button key={ex.label} type="button" onClick={() => { reset(); setText(ex.text); input.current?.focus() }}>{ex.label}</button>)}

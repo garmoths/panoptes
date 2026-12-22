@@ -33,3 +33,6 @@ playwright==1.52.0
 
 # PDF reports
 reportlab>=4.0.0
+# QR codes and Turkish OCR for screenshots (models: python -m app.cli ocr-models)
+zxing-cpp==3.2.2
+tesserocr==2.13.0

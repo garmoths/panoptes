@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { claimsFor, detectKind, sendFeedback, toVerdict, type CheckResponse } from './analyze'
+import { claimsFor, detectKind, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
 
 const base: CheckResponse = { kind: 'url', risk: 0, level: 'safe', signals: [], listed_in: [], target: 'x.com', reachable: true, title: '', checked: ['url', 'brand'] }
 
@@ -47,5 +47,25 @@ describe('feedback', () => {
     await sendFeedback(toVerdict({ ...base, url: 'https://x.top/a?token=secret#me', risk: 12 }), 'dangerous')
     expect(fetch.mock.calls[0]![0]).toContain('/check/feedback')
     expect(JSON.parse(String(fetch.mock.calls[0]![1].body))).toEqual({ url: 'https://x.top/a', verdict: 'dangerous', risk: 12 })
+  })
+})
+
+describe('readFile', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends the raw file and returns the text without checking it', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"text":"x.top","source":"qr","truncated":false}'))
+    vi.stubGlobal('fetch', fetch)
+    const file = new Blob(['png'])
+    expect((await readFile(file)).text).toBe('x.top')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0]![0]).toContain('/check/extract')
+    expect(fetch.mock.calls[0]![1].body).toBe(file)
+  })
+  it('rejects a large file without uploading it', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    await expect(readFile({ size: 8_000_001 } as Blob)).rejects.toThrow('8 MB')
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

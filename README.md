@@ -30,6 +30,12 @@ Open http://127.0.0.1:8000 and paste something. No account is needed to check co
 ./run.sh --no-install    # skip install/build (after a first run)
 ```
 
+Reading text from screenshots needs two small OCR models, downloaded once (9 MB). Without them QR codes still work:
+
+```bash
+.venv/bin/python -m app.cli ocr-models
+```
+
 ## How it decides
 
 Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signals, each with a weight and a sentence you can read:
@@ -65,6 +71,8 @@ Held-out half: 122 phishing / 94 legitimate pages.
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v2/check` | Check a link, SMS or e-mail; returns `risk`, `level`, `signals[]`, `listed_in[]` |
+| `POST /api/v2/check/extract` | Read a QR code or a screenshot (raw body, up to 8 MB, never stored); returns the text to confirm before checking |
+| `POST /api/v2/check/feedback` | Report a wrong verdict without an account; stores the address only, an admin reviews it |
 | `GET /api/v2/check/feeds` | Sizes of the mirrored public feeds |
 | `/api/v2/crawler/*` | Discovery crawler with human review (admin) |
 | `/api/v2/honeypot/*`, `/api/v2/ioc/*` | Decoy login page, local IOC store, STIX 2.1 export |

@@ -59,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
     commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
     commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
+    commands.add_parser('ocr-models', help='download the two OCR models that read screenshots (GitHub, 9 MB)')
     dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
     dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
     commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
@@ -96,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'network-update':
         from modules.engine import network_signals
         sys.stdout.write(f'{network_signals.update_asn_table()} IP aralığı yüklendi: {network_signals.ASN_TABLE}\n')
+    elif args.command == 'ocr-models':
+        from modules.engine import extract
+        sys.stdout.write(f'OCR modelleri hazır: {extract.download_models()}\n')
     elif args.command == 'dataset-network':
         from modules.dataset import network
         from modules.dataset.store import Store

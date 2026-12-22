@@ -80,6 +80,19 @@ export async function analyze(text: string, signal?: AbortSignal): Promise<Verdi
   return toVerdict(await parse<CheckResponse>(r))
 }
 
+export interface Extracted { text: string; source: 'qr' | 'image'; truncated: boolean }
+
+const MAX_FILE = 8_000_000
+
+/** Read a QR code or a screenshot. The user sees and can fix the text before it is checked. */
+export async function readFile(file: Blob, signal?: AbortSignal): Promise<Extracted> {
+  if (file.size > MAX_FILE) throw new Error('Dosya çok büyük. En fazla 8 MB olabilir.')
+  return parse(await fetch(`${API}/check/extract`, {
+    method: 'POST', credentials: 'include', signal,
+    headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+  }))
+}
+
 export type Claim = 'safe' | 'dangerous'
 
 /** Which corrections make sense: a red verdict can only be a false alarm, a green one only a miss. */
