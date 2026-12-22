@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     smtp_user: str = ''
     smtp_password: str = ''
 
+    # ── Telegram bot (modules/telegram_bot.py) ────────────────────────────
+    # From @BotFather. Empty: the bot is off.
+    telegram_bot_token: str = ''
+
     # ── Scanner tuning ────────────────────────────────────────────────────
     chromium_path: str = Field('', validation_alias=_env('CHROMIUM_PATH'))
 

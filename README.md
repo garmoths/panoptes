@@ -95,7 +95,7 @@ All settings live in [`app/config.py`](app/config.py) as one typed `Settings` cl
 
 ## Interface
 
-One screen: paste the input, get one verdict card. On the right, a three.js metal coin cycles in order through what a phisher is after (coin → bank card → SIM → e-mail), with a smooth crossfade between objects; it speeds up and glitches while a scan runs and lands on the score when the verdict is in. Colour appears only for the verdict. Everything else stays black and monochrome.
+One screen: paste the input, get one verdict card. On the right, a three.js metal coin rests with its eye on the mouse, and small models of what can be checked (link, message, e-mail, card, parcel) wait around it; a scan flies the matching one to the centre and the coin lands on the score when the verdict is in. Colour appears only for the verdict. Everything else stays black and monochrome.
 
 Fonts are self-hosted in `frontend-react/public/fonts/`, so no font CDN is involved:
 
@@ -105,6 +105,10 @@ Fonts are self-hosted in `frontend-react/public/fonts/`, so no font CDN is invol
 ### Browser extension
 
 [`extension/`](extension/README.md) checks the open page or a right-clicked link in Chrome and Firefox, only when you ask. It sends the address without its query string and never sends trusted sites.
+
+### Telegram bot
+
+Forward a message, link, screenshot, QR code or `.eml` file to your own bot and get the same verdict as the web page. Create a bot with [@BotFather](https://t.me/BotFather), put its key in `.env` as `TELEGRAM_BOT_TOKEN` and restart `./run.sh`; without a key the bot stays off. It answers private chats only, never stores messages, and writes suspicious addresses so that they cannot be tapped.
 
 ## Development
 

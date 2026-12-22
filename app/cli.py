@@ -59,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('dataset-kits', help='rebuild the phishing-kit fingerprint index (data/engine/kits.json)')
     commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
     commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
+    commands.add_parser('telegram-bot', help='run the Telegram bot alone (./run.sh starts it by itself; needs TELEGRAM_BOT_TOKEN)')
     commands.add_parser('ocr-models', help='download the two OCR models that read screenshots (GitHub, 9 MB)')
     dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
     dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
@@ -97,6 +98,21 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'network-update':
         from modules.engine import network_signals
         sys.stdout.write(f'{network_signals.update_asn_table()} IP aralığı yüklendi: {network_signals.ASN_TABLE}\n')
+    elif args.command == 'telegram-bot':
+        import logging
+
+        from app.config import get_settings
+        from modules import telegram_bot
+        token = get_settings().telegram_bot_token
+        if not token:
+            sys.stderr.write('TELEGRAM_BOT_TOKEN boş; bot başlatılmadı.\n')
+            return 1
+        logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+        logging.getLogger('urllib3').setLevel(logging.WARNING)   # its debug lines contain the token
+        try:
+            telegram_bot.run(token)
+        except KeyboardInterrupt:
+            pass
     elif args.command == 'ocr-models':
         from modules.engine import extract
         sys.stdout.write(f'OCR modelleri hazır: {extract.download_models()}\n')

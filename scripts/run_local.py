@@ -329,6 +329,10 @@ def main():
                 with urlopen(url + '/ready', timeout=2) as response:
                     return response.status == 200
             wait_until(api_ready, 'API')
+            from app.config import get_settings
+            if get_settings().telegram_bot_token:
+                spawn('telegram', [PYTHON, '-m', 'app.cli', 'telegram-bot'], env)
+                say('Telegram botu başlatıldı.')
             say(f'\nPanoptes hazır: {url}\nAPI belgeleri: {url}/docs\nLoglar: {LOGS}\nKapat: Ctrl+C veya başka terminalde ./run.sh stop\n')
             while True:
                 check_children()
