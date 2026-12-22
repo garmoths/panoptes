@@ -1,5 +1,6 @@
 """The guarded browser on a live check (modules/engine/browser.py) and the signals that came with it."""
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -181,3 +182,18 @@ def test_turkish_letters_survive_a_missing_charset(header, body, charset):
     r._content, r.headers['content-type'] = body.encode(charset), header
     r.encoding = requests.utils.get_encoding_from_headers(r.headers)
     assert 'Şifre girişi' in engine.page_text(r)
+
+
+@pytest.mark.parametrize('texts,inputs,waited', [(['Loading...', 'Loading...', 'x' * 60], 0, 2), (['x' * 60], 0, 0), (['Loading...'], 1, 0)])
+def test_a_loading_screen_gets_a_little_more_time(texts, inputs, waited):
+    from app.discovery.render import wait_for_content
+    left, waits = list(texts), []
+
+    class Fake:
+        def locator(self, what):
+            return SimpleNamespace(count=lambda: inputs, inner_text=lambda timeout: left.pop(0))
+
+        def wait_for_timeout(self, ms):
+            waits.append(ms)
+    wait_for_content(Fake())
+    assert len(waits) == waited

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from modules.engine import kits as engine_kits
+from modules.engine import learning
 from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
 from modules.engine import source_match as engine_source
@@ -59,7 +60,7 @@ class Scored:
     meta: dict = field(default_factory=dict)
 
 
-def _collect(sample: Sample, *, learned: bool = True, model: bool = True):
+def _collect(sample: Sample, *, learned: bool = True, model: bool = True, chained: bool = True):
     page = Page(sample.final_url or sample.url, sample.status or 0, sample.html) if sample.desktop_alive or not sample.mobile_html else None
     created = datetime.fromisoformat(sample.created) if sample.created else None
     trust = sample.source not in HARD_NEGATIVE_SOURCES
@@ -71,13 +72,13 @@ def _collect(sample: Sample, *, learned: bool = True, model: bool = True):
     seen = VisualInfo.from_dict(sample.visual) if sample.visual else None
     t, signals, judged, _ = engine.collect_url(sample.url, fetch=lambda _u: page, rdap=lambda _r: created, learned=learned, trust=trust,
                                                fetch_mobile=(lambda _u: mobile) if mobile else None,
-                                               network=(lambda _t: info) if info else None, model=model,
+                                               network=(lambda _t: info) if info else None, model=model, chained=chained,
                                                visual=(lambda _p: seen) if seen else None)
     return t, signals, judged, created
 
 
-def signals_for(sample: Sample, *, learned: bool = True, model: bool = True) -> list[Signal]:
-    return _collect(sample, learned=learned, model=model)[1]
+def signals_for(sample: Sample, *, learned: bool = True, model: bool = True, chained: bool = True) -> list[Signal]:
+    return _collect(sample, learned=learned, model=model, chained=chained)[1]
 
 
 def features_for(sample: Sample) -> tuple[dict[str, float], int]:
@@ -167,7 +168,7 @@ def tuning_sources(samples: list[Sample]) -> list:
 def learned_from_tuning(samples: list[Sample]):
     """Everything the engine learns from samples, learned from the tuning half only."""
     with engine_kits.using(tuning_kits(samples)), engine_net.using_risky(*tuning_networks(samples)), \
-            engine_visual.using(tuning_visuals(samples)), engine_source.using(tuning_sources(samples)):
+            engine_visual.using(tuning_visuals(samples)), engine_source.using(tuning_sources(samples)), learning.paused():
         yield
 
 

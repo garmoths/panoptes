@@ -125,8 +125,9 @@ def _load(path: Path) -> list[Known]:
 
 
 def index() -> list[Known]:
-    """Known phishing pages and brand login pages (files are re-read when they change)."""
-    return (_load(INDEX_FILE) if _override is None else _override) + _load(BRAND_FILE)
+    """Known phishing pages (from the dataset and from human confirmations) and brand login pages; re-read when they change."""
+    from .learning import known_sources
+    return (_load(INDEX_FILE) if _override is None else _override) + known_sources() + _load(BRAND_FILE)
 
 
 @contextmanager

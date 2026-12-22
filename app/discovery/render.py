@@ -58,6 +58,15 @@ def ignores_robots(url, mode):
     return brand_owned(parse(url))
 
 
+def wait_for_content(page, seconds=3.0):
+    """Still a spinner: give the page a little longer to show a form or some text."""
+    until = time.monotonic() + seconds
+    with contextlib.suppress(Exception):   # the page may navigate away while we look
+        # Locators, not wait_for_function: a page's own CSP blocks the latter.
+        while time.monotonic() < until and not page.locator('input').count() and len(page.locator('body').inner_text(timeout=500).strip()) <= 40:
+            page.wait_for_timeout(200)
+
+
 def capture(url, token, exclusions, profile='desktop', mode=''):
     from playwright.sync_api import sync_playwright
     if not token.isalnum() or len(token) != 32:
@@ -120,6 +129,7 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
             with contextlib.suppress(Exception):  # long-polling pages never go idle; capture what is there
                 page.wait_for_load_state('networkidle', timeout=15000 if roomy else 4000)
             page.wait_for_timeout(5000 if roomy else 600)   # a reference must not show a loading screen
+            wait_for_content(page)
             _, final_host, _ = canonical_url(page.url)
             if any(final_host == h or final_host.endswith('.' + h) for h in exclusions):
                 return {}

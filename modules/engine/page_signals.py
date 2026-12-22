@@ -27,6 +27,9 @@ INVEST_PROMISES = tuple(re.compile(p) for p in (
     r'(investment|trading|mining) (plan|package)s?\b|yatirim (plan|paket)\w*|min(imum)?\.? deposit|(starter|gold|premium|vip) plan\b',
     r'(instant|fast|quick) withdraw\w*|withdraw(al)? (your )?(funds|profit|earnings)|(total|last|latest) (deposit|withdraw\w*)|start (investing|earning|trading) (now|today)',
     r'(active|happy|registered) (investors|traders|users)|copy trad\w+|account manager|referral (bonus|commission|program)'))
+#: A field label that asks for a password, misspelt ones included (Passworcl, Passwórd). ``fold`` drops the Polish ł.
+PASSWORD_LABEL = re.compile(r'\W*((enter|your|email|e-mail|account|current|confirm|votre|e-posta|mail)\W+)*'
+                            r'(passw[o0]\w{2,4}|pass ?code|sifre(niz)?|parola(niz)?|hasl?o|mot de passe|contrasena|passwort|kennwort|senha|jelszo|wachtwoord|heslo)\W*')
 JS_REDIRECT = re.compile(r'(window\.)?location(\.href)?\s*=|location\.replace\(|http-equiv=["\']?refresh', re.I)
 OBFUSCATION = re.compile(r'eval\s*\(\s*(?:atob|unescape|decodeURIComponent|String\.fromCharCode)|document\.write\s*\(\s*(?:atob|unescape)', re.I)
 
@@ -101,6 +104,19 @@ def investment_signals(text: str) -> list[Signal]:
     return []
 
 
+def asks_password_in_plain_text(soup: BeautifulSoup) -> bool:
+    """A password asked for in an ordinary text box. Site builders forbid password fields to stop phishing;
+    kits built on them ask anyway, and the visitor sees the password while typing it."""
+    if soup.find('input', attrs={'type': re.compile('^password$', re.I)}):
+        return False
+    for form in soup.find_all('form')[:5]:
+        boxes = [i for i in form.find_all(['input', 'textarea']) if (_attr(i, 'type') or 'text').lower() in ('text', 'email')]
+        labels = [*(str(x) for x in form.find_all(string=True)), *(_attr(i, 'placeholder') or '' for i in boxes)]
+        if boxes and any(PASSWORD_LABEL.fullmatch(fold(x.strip())) for x in labels if 0 < len(x.strip()) <= 40):
+            return True
+    return False
+
+
 def page_signals(t: Target, page: Page) -> list[Signal]:
     s: list[Signal] = []
     soup = BeautifulSoup(page.html[:1_000_000], 'html.parser')
@@ -143,6 +159,9 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
         s.append(Signal('card_form', 12, 'Sayfa kart numarası / CVV gibi ödeme bilgileri istiyor.'))
     elif has_password and not page.brands:
         s.append(Signal('password_form', 6, 'Sayfada şifre alanı var.'))
+
+    if asks_password_in_plain_text(soup):
+        s.append(Signal('plain_password', 28, 'Sayfa şifreyi gizlenmeyen düz bir metin kutusuna yazdırıyor; gerçek giriş sayfaları bunu yapmaz.'))
 
     # Where the form sends what it collects.
     for form in soup.find_all('form'):

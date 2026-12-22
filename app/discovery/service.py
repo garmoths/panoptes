@@ -9,7 +9,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.discovery.analysis import assess, canonical_url, display_url, extract
-from app.models import CrawlCandidate, CrawlObservation, CrawlReview, CrawlSettings, PhishingURL
+from app.models import CrawlCandidate, CrawlObservation, CrawlReview, CrawlSettings, EventOutbox, PhishingURL
+from modules.engine import learning
 
 
 def now():
@@ -145,6 +146,8 @@ def requeue(db, row, actor):
     if excluded(row.host, settings(db)):
         raise ValueError('Alan adı hariç tutma listesinde.')
     withdraw_publication(db, row.id)
+    if row.state == 'confirmed':
+        db.add(EventOutbox(event=learning.WITHDRAWN, payload=learning.withdrawn(row.url)))
     row.state, row.attempts, row.next_attempt_at, row.last_error = 'pending', 0, None, None
     row.lease_token = row.lease_until = None
     row.risk, row.coverage = None, 'unknown'
@@ -189,6 +192,12 @@ def review(db, row, decision, note, actor, observation_id):
     elif owned is not None:
         # Withdraw only our publication; never delete independently imported evidence.
         db.delete(owned)
+    # Same transaction as the decision: the engines learn exactly what a person decided (learning.py).
+    if decision == 'confirmed' and latest.html_path and (artifacts() / latest.html_path).is_file():
+        html = (artifacts() / latest.html_path).read_text(encoding='utf-8')
+        db.add(EventOutbox(event=learning.CONFIRMED, payload=learning.confirmed(row.url, html, latest.final_url)))
+    elif expected == 'confirmed' and decision != 'confirmed':
+        db.add(EventOutbox(event=learning.WITHDRAWN, payload=learning.withdrawn(row.url)))
     db.add(CrawlReview(candidate_id=row.id, observation_id=latest.id, decision=decision, note=note, actor=actor))
     db.commit()
 

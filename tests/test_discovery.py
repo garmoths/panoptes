@@ -13,7 +13,8 @@ from app.database import Base, get_db
 from app.discovery import service, worker
 from app.discovery.analysis import assess, canonical_url, display_url, extract
 from app.discovery.router import operator, router
-from app.models import CrawlCandidate, CrawlObservation, CrawlReview, PhishingURL
+from app.models import CrawlCandidate, CrawlObservation, CrawlReview, EventOutbox, PhishingURL
+from modules.engine import learning
 
 HTML = '<html><title>Google hesabı</title><body>Google giriş<form action="https://collector.example/save" method="post"><input type="password"><input name="otp"></form><a href="/login">Giriş</a></body></html>'
 
@@ -150,6 +151,14 @@ def test_review_publishes_only_after_human_approval_and_can_withdraw(discovery):
         service.review(db, row, 'dismissed', 'Meşru test sayfası olarak doğrulandı.', 'operator', observation_id)
         assert db.query(PhishingURL).count() == 0
         assert db.query(CrawlReview).count() == 2
+        # Each decision is also an event the engines learn from; nothing was published before the first one.
+        sent = db.query(EventOutbox).order_by(EventOutbox.id).all()
+        assert [e.event for e in sent] == ['threat.confirmed', 'threat.withdrawn']
+        extracted = extract(HTML, 'https://another.example/')
+        assert not extracted['known_actor']
+        learning.on_confirmed(sent[0].payload)
+        assert extract(HTML, 'https://another.example/')['known_actor']
+        assert sent[0].payload['id'] == sent[1].payload['id'] and sent[0].payload['mailboxes'] == ['form:collector.example']
 
 
 @pytest.mark.parametrize('live,status', [(False,200), (True,404)])

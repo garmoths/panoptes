@@ -37,7 +37,8 @@ def isolated_runtime(tmp_path, monkeypatch):
     from modules.engine import kits, score
     monkeypatch.setattr(kits, 'KITS_FILE', tmp_path / 'engine' / 'kits.json')
     monkeypatch.setattr(score, 'WEIGHTS_FILE', tmp_path / 'engine' / 'weights.json')
-    from modules.engine import model, source_match, visual
+    from modules.engine import learning, model, source_match, visual
+    monkeypatch.setattr(learning, 'LEARNED_FILE', tmp_path / 'engine' / 'learned_threats.json')
     monkeypatch.setattr(source_match, 'INDEX_FILE', tmp_path / 'engine' / 'source_index.json')
     monkeypatch.setattr(source_match, 'BRAND_FILE', tmp_path / 'engine' / 'brand_sources.json')
     monkeypatch.setattr(model, 'MODEL_FILE', tmp_path / 'engine' / 'model.json')

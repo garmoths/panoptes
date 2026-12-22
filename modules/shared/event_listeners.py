@@ -73,10 +73,14 @@ def _on_honeypot_ioc_collected(payload: dict[str, Any]) -> None:
 
 def register_event_listeners() -> None:
     """Tüm subscriber'ları event bus'a kaydet. app/main.py lifespan'ında çağrılır."""
+    from modules.engine import learning
     from modules.shared.events import subscribe
 
     subscribe("report.pdf_requested", _on_pdf_requested)
     subscribe("honeypot.ioc_collected", _on_honeypot_ioc_collected)
+    # What a person confirmed teaches the engine (modules/engine/learning.py).
+    subscribe(learning.CONFIRMED, learning.on_confirmed)
+    subscribe(learning.WITHDRAWN, learning.on_withdrawn)
 
     logger.info("[EventBus] Tüm event listener'lar kayıt edildi")
 

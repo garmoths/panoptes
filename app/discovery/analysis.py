@@ -96,7 +96,7 @@ def extract(html, url):
             'script_hashes': sorted(set(fingerprints))[:50], 'trackers': trackers,
             'favicon_url': favicon, 'content_hash': hashlib.sha256(html.encode()).hexdigest(),
             'has_iframe': bool(soup.find('iframe')), 'text_length': len(text), 'kit': known_kit(html, url),
-            'source_match': known_source(html, url)}
+            'source_match': known_source(html, url), 'known_actor': same_operator(html, url)}
 
 
 def known_kit(html, url):
@@ -113,6 +113,13 @@ def known_source(html, url):
     from modules.engine.url_signals import brand_owned
     found = None if brand_owned(parse(url)) else source_match.match(html)
     return {'brand': found[0].brand, 'sites': found[0].sites, 'similarity': round(found[1], 2)} if found else None
+
+
+def same_operator(html, url):
+    """True when the page sends its data where an already confirmed phishing page does (learning.py)."""
+    from modules.engine.learning import actor_signals
+    from modules.engine.signals import parse
+    return bool(actor_signals(parse(url), html))
 
 
 def assess(features, *, http_status=200, truncated=False, rendered=False, live=True):
@@ -139,6 +146,8 @@ def assess(features, *, http_status=200, truncated=False, rendered=False, live=T
         found = features['source_match']
         what = f"gerçek {found['brand']} giriş sayfasıyla" if found['brand'] else 'bilinen bir oltalama sayfasıyla'
         add('source_match', 'kit', 30, f"Kaynak kodu {what} %{min(99, int(found['similarity'] * 100))} aynı.")
+    if features.get('known_actor'):
+        add('known_actor', 'kit', 35, 'Bilgiler, onaylanmış bir oltalama sitesiyle aynı adrese gönderiliyor.')
     caps = {'identity': 35, 'collection': 35, 'address': 10, 'kit': 35}
     score = sum(min(cap, sum(e['weight'] for e in evidence if e['group'] == group)) for group, cap in caps.items())
     available = 200 <= http_status < 300 and features['text_length'] > 0

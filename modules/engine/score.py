@@ -20,7 +20,7 @@ from pathlib import Path
 from app.outbound import UnsafeTarget, safe_get
 
 from . import browser as live
-from . import cloaking, feeds, kits
+from . import chain, cloaking, feeds, kits, learning
 from . import model as learned_model
 from .domain_signals import domain_created, domain_registrar, domain_signals
 from .features import extract as extract_features
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 #: Page signals that describe every login or payment page, so they say nothing on a brand's own domain.
 #: Exfiltration (Telegram, wallet drain, homoglyph titles, offsite forms) still counts there.
 OWN_PAGE_EXEMPT = frozenset({'card_form', 'password_form', 'bare_login', 'redirect_stub', 'brand_on_page',
-                             'brand_login_title', 'document_lure', 'hidden_from_search', 'investment_lure'})
+                             'brand_login_title', 'document_lure', 'hidden_from_search', 'investment_lure', 'plain_password'})
 #: URL evidence that a link was dressed up as a login or service page.
 BAIT = frozenset({'lure_words', 'service_subdomain', 'token_path', 'hidden_path', 'brand_in_host', 'brand_in_path', 'lookalike'})
 
@@ -164,7 +164,7 @@ def _content_signals(t: Target, page: Page) -> list[Signal]:
         # Core rule: a brand's own login or card page asking for a login or a card is the brand.
         found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]
     # An exact kit match says the same as a similar source, only surer: count one of them.
-    return found + (kits.kit_signals(page.html, page.url) or source_signals(t, page.html))
+    return found + (kits.kit_signals(page.html, page.url) or source_signals(t, page.html)) + learning.actor_signals(t, page.html)
 
 
 #: Where kits send scanners and unwanted visitors: a site nobody would doubt.
@@ -252,7 +252,7 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 
 
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
-                learned: bool = True, trust: bool = True, fetch_mobile: Fetcher | None | bool = True,
+                learned: bool = True, trust: bool = True, chained: bool = True, fetch_mobile: Fetcher | None | bool = True,
                 network: NetLookup | None | bool = True, model: bool = True,
                 visual: VisualLookup | None | bool = True,
                 browser: BrowserLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
@@ -265,9 +265,14 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     ``network`` (certificate, DNS, hosting) follows the same rule and runs alongside the fetch.
     ``visual`` (the page's favicon/logo images) follows the same rule, and so does ``browser``: the page
     opened in the guarded browser, only when the other signals have not already settled the verdict.
+    ``chained=False`` leaves out ``chain.combine`` (weight training needs every signal's own weight).
     ``model`` adds the learned model's ``ml_model`` signal when a trained model file exists
     (training passes False so the model never learns from itself).
     """
+    def settle(found: list[Signal]) -> list[Signal]:
+        found = _dedupe(apply_learned(found) if learned else found)
+        return chain.combine(found) if chained else found
+
     t = parse(url)
     signals = url_signals(t, trust=trust)
     page = None
@@ -329,7 +334,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             signals += visual_signals(t, visual_future.result())
             visual_pool.shutdown(wait=False)
         if browser_lookup is not None and page is not None and not (trust and is_trusted(t)) and \
-                squash(sum(s.weight for s in _dedupe(signals))) < live.SETTLED:
+                squash(sum(s.weight for s in settle(signals))) < live.SETTLED:
             seen = _safe_browser(browser_lookup, first.url)  # the link itself: a phone may be sent elsewhere
             if seen is not None:
                 before = t.registrable
@@ -341,13 +346,13 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 if t.registrable != before:
                     created = rdap(t.registrable)
                     signals += domain_signals(t, created)
-        out = _dedupe(apply_learned(signals) if learned else signals)
+        out = settle(signals)
         trained = learned_model.load() if model else None
         if trained is not None:
             x = extract_features(t, page, out, created=created, redirected=t.registrable != first.registrable)
             out = _dedupe([*out, learned_model.model_signal(trained, x, sum(s.weight for s in out), K)])
         return t, out, page, checked
-    return t, _dedupe(apply_learned(signals) if learned else signals), page, checked
+    return t, settle(signals), page, checked
 
 
 def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created, use_lists: bool = True) -> Result:

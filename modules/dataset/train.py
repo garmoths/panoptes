@@ -8,11 +8,12 @@ than ``MIN_SUPPORT`` samples are never changed. Fitting uses the tuning half onl
 held-out half decides whether the new weights are worth applying.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import numpy as np
 
+from modules.engine import chain
 from modules.engine import score as engine
 
 from . import evaluate
@@ -73,7 +74,7 @@ def propose(store: Store | None = None) -> Proposal:
     # Signals with the hand-set weights, so the prior pulls towards what a human chose; kits come
     # from the tuning half only, like in evaluation.
     with evaluate.learned_from_tuning(samples):
-        rows = [(s, evaluate.signals_for(s, learned=False, model=False)) for s in samples]
+        rows = [(s, evaluate.signals_for(s, learned=False, model=False, chained=False)) for s in samples]
     base: dict[str, float] = {}
     support: dict[str, list[int]] = {}
     for s, sigs in rows:
@@ -92,8 +93,8 @@ def propose(store: Store | None = None) -> Proposal:
     def scored(weights: dict[str, float]) -> list[evaluate.Scored]:
         out = []
         for s, sigs in rows:
-            total = sum(weights.get(g.code, g.weight) for g in sigs)
-            out.append(evaluate.Scored(s, sigs, engine.squash(total), evaluate.held_out(s.url)))
+            final = chain.combine([replace(g, weight=weights.get(g.code, g.weight)) for g in sigs])
+            out.append(evaluate.Scored(s, final, engine.squash(sum(g.weight for g in final)), evaluate.held_out(s.url)))
         return out
 
     return Proposal(new, base, {c: (v[0], v[1]) for c, v in support.items()},
