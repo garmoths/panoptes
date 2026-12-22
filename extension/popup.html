@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Panoptes</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <p id="host" class="host"></p>
+  <div id="result" aria-live="polite">
+    <h1 id="headline">Kontrol ediliyor…</h1>
+    <p id="risk" class="risk" hidden></p>
+    <ul id="reasons"></ul>
+    <p id="text"></p>
+  </div>
+  <button id="action" type="button" hidden></button>
+  <footer><button id="options" type="button">Ayarlar</button></footer>
+</main>
+<script type="module" src="popup.js"></script>
+</html>

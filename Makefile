@@ -23,9 +23,10 @@ stop:            ## Stop all local services
 status:          ## Show local service status
 	./run.sh status
 
-test:            ## Backend (pytest) and frontend (vitest) tests
+test:            ## Backend (pytest) and frontend (vitest, node) tests
 	$(PYTHON) -m pytest -q
 	cd frontend-react && npm test
+	node --test extension/lib.test.js
 
 cov:             ## Run tests with a coverage report
 	$(PYTHON) -m pytest -q --cov --cov-report=term

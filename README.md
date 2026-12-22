@@ -101,6 +101,10 @@ Fonts are self-hosted in `frontend-react/public/fonts/`, so no font CDN is invol
 - **Schibsted Grotesk** (UI, headlines) and **IBM Plex Mono** (input, labels, numbers): SIL Open Font License 1.1
 - **Ngetic Modern** (the `panoptes` logotype): free personal-use version; commercial use needs the [commercial licence](https://creativemarket.com/sgtnirmana/284436193-Ngetic-Modern-Branding-Logo-Font)
 
+### Browser extension
+
+[`extension/`](extension/README.md) checks the open page or a right-clicked link in Chrome and Firefox, only when you ask. It sends the address without its query string and never sends trusted sites.
+
 ## Development
 
 ```bash
