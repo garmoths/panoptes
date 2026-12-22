@@ -182,3 +182,12 @@ def test_discovery_reports_a_known_kit_as_evidence():
     evidence = assess(features)['evidence']
     assert 'kit_match' in {e['code'] for e in evidence}
     assert extract(news_page(), 'https://news.example/')['kit'] is None
+
+
+def test_one_common_file_name_is_not_a_kit():
+    from modules.engine.kits import Kit, KitIndex
+    files = ['asset:/assets/js/index.js', 'asset:/assets/js/car-card.js', 'asset:/assets/css/contact-fabs.css']
+    kit = Kit('kit-x', 12, [*files, 'dom:abc'])
+    index = KitIndex([kit])
+    assert index.match(files[:1]) is None and index.match(files[:2]) is None
+    assert index.match(files) is kit and index.match(['dom:abc']) is kit

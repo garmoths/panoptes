@@ -37,7 +37,7 @@ def test_cross_origin_redirect_does_not_forward_custom_secrets(monkeypatch):
     calls = redirect_pool(monkeypatch, 'https://other.example/')
     safe_request('GET', 'https://source.example', headers={'X-API-Key': 'secret', 'Referer': 'private', 'Authorization': 'secret', 'User-Agent': 'scanner'})
     assert len(calls) == 2
-    assert calls[1]['headers'] == {'Host': 'other.example', 'User-Agent': 'scanner'}
+    assert calls[1]['headers'] == {'Accept-Encoding': 'gzip, deflate', 'Host': 'other.example', 'User-Agent': 'scanner'}
 
 
 @pytest.mark.parametrize('method,body,location', [('POST', b'private', 'https://other.example/'), ('GET', None, 'http://source.example/')])

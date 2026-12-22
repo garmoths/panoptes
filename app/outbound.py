@@ -29,6 +29,16 @@ def count_received(size: int) -> None:
         _received += size
 
 
+#: Name lookup, TLS handshake and headers of one request, roughly.
+OVERHEAD = 6000
+
+
+def _on_the_wire(response, unpacked: int) -> int:
+    """Bytes a response cost. urllib3 does not count bodies sent in chunks; text shrinks to about a quarter when packed."""
+    packed = bool(response.headers.get('Content-Encoding'))
+    return OVERHEAD + (response.tell() or (unpacked // 4 if packed else unpacked))
+
+
 def validate_url(url, *, resolve=True):
     url = str(url).strip()
     if any(ord(c) < 33 for c in url) or '\\' in url:
@@ -78,19 +88,20 @@ def safe_request(method, url, *, headers=None, data=None, json_body=None, timeou
     body = json.dumps(json_body).encode() if json_body is not None else data
     for _ in range(6):
         normalized, host, port, address = validate_url(url)
-        request_headers = {**(headers or {}), 'Host': urlsplit(normalized).netloc}
+        # Without this servers send pages unpacked, four times the size.
+        request_headers = {'Accept-Encoding': 'gzip, deflate', **(headers or {}), 'Host': urlsplit(normalized).netloc}
         if json_body is not None:
             request_headers.setdefault('Content-Type', 'application/json')
         pool_class = urllib3.HTTPSConnectionPool if normalized.startswith('https:') else urllib3.HTTPConnectionPool
         kwargs = {'server_hostname': host, 'assert_hostname': host, 'cert_reqs': 'CERT_REQUIRED'} if normalized.startswith('https:') else {}
         pool = pool_class(address, port=port, **kwargs)
-        response = None
+        response, size = None, 0
         try:
             parsed = urlsplit(normalized)
             response = pool.urlopen(method, urlunsplit(('', '', parsed.path, parsed.query, '')), body=body,
                                     headers=request_headers, redirect=False, retries=False, preload_content=False,
                                     timeout=urllib3.Timeout(connect=min(timeout, 4), read=timeout, total=timeout))
-            chunks, size = [], 0
+            chunks = []
             for chunk in response.stream(65536, decode_content=True):
                 size += len(chunk)
                 if size > max_bytes or time.monotonic() - started > max(15, timeout * 2):
@@ -131,7 +142,7 @@ def safe_request(method, url, *, headers=None, data=None, json_body=None, timeou
             raise requests.RequestException('Dış adrese bağlantı kurulamadı.') from exc
         finally:
             if response is not None:
-                count_received(response.tell())
+                count_received(_on_the_wire(response, size))
                 response.close()
             pool.close()
     raise requests.TooManyRedirects('Çok fazla yönlendirme.')

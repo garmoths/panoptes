@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import re
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,6 +49,8 @@ DISCORD_HOOK = re.compile(r'discord(?:app)?\.com/api/webhooks/(\d{15,22})', re.I
 #: Pages smaller than this have too little structure for a meaningful skeleton.
 MIN_SKELETON_TAGS = 25
 SKELETON_TAGS = 600
+#: Files of one kit a page must share when nothing else matches.
+MIN_FILES = 3
 
 
 def _h(text: str) -> str:
@@ -149,8 +152,12 @@ class KitIndex:
         self.by_token = {t: k for k in self.kits for t in k.tokens}
 
     def match(self, tokens: list[str]) -> Kit | None:
-        hits = [self.by_token[t] for t in tokens if t in self.by_token]
-        return max(hits, key=lambda k: k.sites) if hits else None
+        """One shared skeleton, file set, form or mailbox is enough. Single file paths are not: any site can have an
+        /assets/js/index.js, so several of one kit's own files must be there."""
+        hits = [(t, self.by_token[t]) for t in tokens if t in self.by_token]
+        files = Counter(k.id for t, k in hits if t.startswith('asset:'))
+        sure = [k for t, k in hits if not t.startswith('asset:') or files[k.id] >= MIN_FILES]
+        return max(sure, key=lambda k: k.sites) if sure else None
 
     def to_json(self) -> str:
         return json.dumps({'built_at': self.built_at, 'kits': [{'id': k.id, 'sites': k.sites, 'tokens': k.tokens} for k in self.kits]},

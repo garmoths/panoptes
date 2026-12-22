@@ -25,7 +25,7 @@ from . import model as learned_model
 from .domain_signals import domain_created, domain_registrar, domain_signals
 from .features import extract as extract_features
 from .network_signals import NetInfo, network_info, network_signals
-from .page_signals import Page, investment_signals, page_signals
+from .page_signals import Page, investment_signals, official_title_signals, page_signals
 from .redirects import destination
 from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
@@ -161,7 +161,7 @@ def _safe_visual(lookup: VisualLookup, page: Page) -> VisualInfo | None:
 
 
 def _content_signals(t: Target, page: Page) -> list[Signal]:
-    found = page_signals(t, page)
+    found = page_signals(t, page) + official_title_signals(t, page)
     if brand_owned(t):
         # Core rule: a brand's own login or card page asking for a login or a card is the brand.
         found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]

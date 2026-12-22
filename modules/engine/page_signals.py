@@ -8,7 +8,7 @@ from rapidfuzz.distance import Levenshtein
 
 from .brands import BRANDS, Brand
 from .signals import Signal, Target, fold, parse
-from .url_signals import MAIL_SOFTWARE, belongs, brands_in, is_trusted, own_mail
+from .url_signals import MAIL_SOFTWARE, RESTRICTED, belongs, brands_in, is_trusted, own_mail
 
 CREDENTIAL = re.compile(r'pass|sifre|parola|e-?mail|e-?posta|user|kullanici|login|tc|kimlik|phone|telefon|gsm|otp|sms|pin|dogrulama', re.I)
 #: Fields no newsletter or contact form asks for.
@@ -115,6 +115,16 @@ def asks_password_in_plain_text(soup: BeautifulSoup) -> bool:
         if boxes and any(PASSWORD_LABEL.fullmatch(fold(x.strip())) for x in labels if 0 < len(x.strip()) <= 40):
             return True
     return False
+
+
+#: How Turkish state sites title themselves. News about a ministry does not start with "T.C.".
+OFFICIAL_TITLE = re.compile(r'^\W*t\W{0,2}c\W{1,3}.{3,60}(bakanligi|baskanligi|mudurlugu|idaresi)\b|^\W*(merkezi hekim randevu sistemi|uyap (vatandas|bilisim)|e-?devlet kapisi)')
+
+
+def official_title_signals(t: Target, page: Page) -> list[Signal]:
+    if t.host.endswith(RESTRICTED) or is_trusted(t) or not OFFICIAL_TITLE.search(fold(page.title)):
+        return []
+    return [Signal('fake_authority', 35, 'Sayfa kendini bir devlet kurumu olarak tanıtıyor ama devlet siteleri .gov.tr ile biter.')]
 
 
 def page_signals(t: Target, page: Page) -> list[Signal]:

@@ -119,3 +119,40 @@ def test_turkish_phishing_gets_two_turns():
     rows = [(f'https://a{i}.example{i}.com/', s) for s in ('openphish', 'usom') for i in range(10 if s == 'openphish' else 0)] + [(f'https://b{i}.ornek{i}.com/', 'usom') for i in range(10)]
     picked = [s for _, s in collect.allocate(rows, set(), 6)]
     assert picked.count('usom') == 3 and picked[:3] == ['openphish', 'usom', 'usom']
+
+
+@pytest.mark.parametrize(('chunked', 'packed', 'cost'), [(False, True, 300), (True, True, 1000), (True, False, 4000)])
+def test_every_download_is_counted(chunked, packed, cost):
+    class Response:
+        headers = {'Content-Encoding': 'gzip'} if packed else {}
+
+        def tell(self):
+            return 0 if chunked else 300
+    assert outbound._on_the_wire(Response(), 4000) == outbound.OVERHEAD + cost
+
+
+@pytest.mark.parametrize(('url', 'title', 'fake'), [
+    ('https://ornek-form.com/', 'T.C Hazine Ve Maliye Bakanlığı', True), ('https://ornek-form.com/', 'Merkezi Hekim Randevu Sistemi - Giriş', True),
+    ('https://www.hmb.gov.tr/', 'T.C. Hazine ve Maliye Bakanlığı', False), ('https://haber.example.com/', 'Maliye Bakanlığı açıkladı: yeni vergi', False),
+    ('https://ornekuni.edu.tr/', 'T.C. Örnek Üniversitesi Rektörlüğü Başkanlığı', False)])
+def test_a_page_that_calls_itself_a_ministry(url, title, fake):
+    from modules.engine.page_signals import Page
+    page = Page(url, 200, f'<html><title>{title}</title><p>form</p></html>')
+    _, signals, *_ = score.collect_url(url, fetch=lambda u: page, rdap=lambda d: None)
+    assert ('fake_authority' in {s.code for s in signals}) is fake
+
+
+def test_name_alikes_and_dead_pages_are_no_phishing_samples(tmp_path):
+    from modules.dataset import evaluate, store
+    from modules.dataset.store import Sample, Store
+    store.DATASET_DIR.mkdir(parents=True, exist_ok=True)
+    (store.DATASET_DIR / 'disputed.txt').write_text('# elle bakıldı\nDurust.example.com # aile\nexample.org\n')
+    db = Store(tmp_path / 'ds')
+
+    def add(url, final=None, status=200, html='<html>' + 'x' * 400):
+        db.add(Sample(url=url, label=1, source='usom', captured_at='2026-12-22T00:00:00+00:00', status=status, html=html, final_url=final or url))
+    add('https://www.example.org/')
+    add('https://bos-sunucu.com/', final='https://bos-sunucu.com/login_up.php')
+    add('https://varsayilan.net/', html="<title>Web Server's Default Page</title>" + 'x' * 400)
+    add('https://gercek-oltalama.com/')
+    assert [s.url for s in evaluate.usable(db)] == ['https://gercek-oltalama.com/']

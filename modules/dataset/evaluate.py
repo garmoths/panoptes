@@ -25,6 +25,7 @@ from modules.engine.page_signals import Page
 from modules.engine.signals import Signal, parse
 from modules.engine.visual import VisualInfo
 
+from . import store
 from .store import Sample, Store
 
 #: Hosting "site suspended / not found" pages, registrar parking and browser-vendor warning
@@ -38,7 +39,22 @@ TAKEDOWN = re.compile(
     r'|website (is )?(expired|suspended|disabled)|this domain (name )?(has expired|is expired|may be for sale)|buy this domain'
     r'|parked (free|domain)|courtesy of (godaddy|namecheap)|apache2 (ubuntu|debian) default page|index of /'
     r"|store is currently unavailable|form is unpublished|iis windows server|plan doesn.?t support public website"
+    r"|web server's default page|domain default page|<title>plesk obsidian|it is gone! so be gone|upload your website into the public_html"
     r'|временно недоступен|закончилась подписка|bu site askıya alındı|sayfa bulunamadı|alan adı satılıktır|bu alan adı satılık', re.I)
+
+#: Plesk sends an address without a site to its own panel login.
+SERVER_LOGIN = re.compile(r'/login_up\.php(\?|$)')
+
+
+def disputed() -> frozenset[str]:
+    """Sites a list calls phishing although a person looked and found an honest one (``data/dataset/disputed.txt``,
+    one domain per line). Lists sweep up name-alikes; training on them would teach the engine to accuse honest sites."""
+    try:
+        lines = (store.DATASET_DIR / 'disputed.txt').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(line.split('#')[0].strip().lower() for line in lines) - {''}
+
 
 #: Real login / payment pages: scored with the trusted-list shortcut off (see collect.HARD_NEGATIVE_SOURCES).
 HARD_NEGATIVE_SOURCES = frozenset({'login'})
@@ -50,6 +66,8 @@ def held_out(url: str) -> bool:
 
 def is_takedown(sample: Sample) -> bool:
     head = sample.html[:20000]
+    if sample.status == 410 or SERVER_LOGIN.search(sample.final_url or ''):
+        return True   # "gone", or only the hosting panel's own login is left
     return bool(TAKEDOWN.search(head)) and '<input' not in head.lower()
 
 
@@ -92,9 +110,10 @@ def features_for(sample: Sample) -> tuple[dict[str, float], int, bool]:
     return x, engine.squash(sum(s.weight for s in signals)), chain.circumstantial(signals)
 
 
-def usable(store: Store) -> list[Sample]:
-    """Reachable samples, minus phishing URLs whose page is now a hosting takedown notice."""
-    return [s for s in store.load() if not (s.label == 1 and is_takedown(s))]
+def usable(db: Store) -> list[Sample]:
+    """Reachable samples, minus phishing URLs whose page is now a hosting takedown notice and disputed listings."""
+    honest = disputed()
+    return [s for s in db.load() if not (s.label == 1 and (is_takedown(s) or parse(s.url).registrable in honest))]
 
 
 def score_all(samples: list[Sample], *, learned: bool = True) -> list[Scored]:

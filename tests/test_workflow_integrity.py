@@ -80,7 +80,7 @@ def test_outbound_rejects_mixed_dns_and_pins_public_address(monkeypatch):
         status=200
         headers={'Content-Type':'text/plain'}
         def stream(self,*a,**k): yield b'ok'
-        def tell(self): return 2
+        def tell(self): return 0
         def close(self): pass
     class Pool:
         def __init__(self,address,**kwargs): captured.update(address=address,kwargs=kwargs)
