@@ -97,13 +97,19 @@ export interface Extracted { text: string; source: 'qr' | 'image' | 'email'; tru
 
 const MAX_FILE = 8_000_000
 
-/** Read a QR code or a screenshot. The user sees and can fix the text before it is checked. */
-export async function readFile(file: Blob, signal?: AbortSignal): Promise<Extracted> {
+/** Read a QR code, a screenshot or a saved e-mail. */
+async function readFile(file: Blob, signal?: AbortSignal): Promise<Extracted> {
   if (file.size > MAX_FILE) throw new Error('Dosya çok büyük. En fazla 8 MB olabilir.')
   return parse(await fetch(`${API}/check/extract`, {
     method: 'POST', credentials: 'include', signal,
     headers: { 'Content-Type': 'application/octet-stream' }, body: file,
   }))
+}
+
+/** Check a file directly: what was read from it is not shown, only the verdict and the judged address. */
+export async function analyzeFile(file: Blob, signal?: AbortSignal): Promise<Verdict> {
+  const { text } = await readFile(file, signal)
+  return analyze(text, signal)
 }
 
 /** The file in a paste, or null when the text next to it is what the user meant. */

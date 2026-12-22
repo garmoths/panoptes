@@ -56,7 +56,7 @@ def check(body: CheckRequest) -> dict:
 
 
 class ExtractResponse(BaseModel):
-    text: str = Field(description='What was read. Show it to the user before checking it: OCR can misread letters.')
+    text: str = Field(description='What was read. OCR can misread letters, so show the judged address with the verdict.')
     source: str = Field(description='qr, image or email')
     truncated: bool = Field(description='True when the text was cut to the 20000 characters /check accepts')
 

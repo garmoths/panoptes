@@ -1,7 +1,6 @@
 """Turn a file into text the engine can judge: a QR code, a screenshot or a saved e-mail.
 
-The caller shows the text before checking it, because OCR can confuse l/1 or o/0 and the user
-knows what the message said. Files are handled in memory and never written to disk.
+OCR can confuse l/1 or o/0, so callers show the judged address next to the verdict. Files are handled in memory and never written to disk.
 
 OCR uses Tesseract through ``tesserocr`` with two small models (``python -m app.cli ocr-models``,
 9 MB). Without the package or the models QR codes still work and screenshots get a clear error.

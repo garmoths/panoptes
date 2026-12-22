@@ -72,7 +72,7 @@ Held-out half: 122 phishing / 94 legitimate pages.
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v2/check` | Check a link, SMS or e-mail; returns `risk`, `level`, `signals[]`, `listed_in[]` |
-| `POST /api/v2/check/extract` | Read a QR code, a screenshot or an `.eml` file (raw body, up to 8 MB, never stored); returns the text to confirm before checking |
+| `POST /api/v2/check/extract` | Read a QR code, a screenshot or an `.eml` file (raw body, up to 8 MB, never stored); returns the text to send to `/check` |
 | `POST /api/v2/check/feedback` | Report a wrong verdict without an account; stores the address only, an admin reviews it |
 | `GET /api/v2/check/feeds` | Sizes of the mirrored public feeds |
 | `/api/v2/crawler/*` | Discovery crawler with human review (admin) |

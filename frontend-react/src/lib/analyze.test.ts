@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { authLine, claimsFor, detectKind, pastedFile, readClipboard, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
+import { authLine, claimsFor, detectKind, pastedFile, readClipboard, analyzeFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
 
 const base: CheckResponse = { kind: 'url', risk: 0, level: 'safe', signals: [], listed_in: [], target: 'x.com', reachable: true, title: '', checked: ['url', 'brand'] }
 
@@ -50,22 +50,22 @@ describe('feedback', () => {
   })
 })
 
-describe('readFile', () => {
+describe('analyzeFile', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('sends the raw file and returns the text without checking it', async () => {
-    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"text":"x.top","source":"qr","truncated":false}'))
+  it('sends the raw file, then checks what was read from it', async () => {
+    const fetch = vi.fn(async (url: string, _init: RequestInit) =>
+      new Response(JSON.stringify(url.endsWith('/extract') ? { text: 'x.top/a', source: 'qr', truncated: false } : { ...base, url: 'x.top/a', risk: 70, level: 'danger' })))
     vi.stubGlobal('fetch', fetch)
     const file = new Blob(['png'])
-    expect((await readFile(file)).text).toBe('x.top')
-    expect(fetch).toHaveBeenCalledTimes(1)
-    expect(fetch.mock.calls[0]![0]).toContain('/check/extract')
+    expect(await analyzeFile(file)).toMatchObject({ level: 'danger', url: 'x.top/a' })
     expect(fetch.mock.calls[0]![1].body).toBe(file)
+    expect(JSON.parse(String(fetch.mock.calls[1]![1].body))).toEqual({ text: 'x.top/a' })
   })
   it('rejects a large file without uploading it', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    await expect(readFile({ size: 8_000_001 } as Blob)).rejects.toThrow('8 MB')
+    await expect(analyzeFile({ size: 8_000_001 } as Blob)).rejects.toThrow('8 MB')
     expect(fetch).not.toHaveBeenCalled()
   })
 })
