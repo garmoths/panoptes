@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
-import { analyze, authLine, detectKind, readFile, type Extracted, type InputKind, type Verdict } from './lib/analyze'
+import { analyze, authLine, detectKind, pastedFile, readClipboard, readFile, type Extracted, type InputKind, type Verdict } from './lib/analyze'
 import Feedback from './Feedback'
 import Sections from './Sections'
 import Wordmark from './Wordmark'
@@ -122,13 +122,14 @@ export default function App() {
 
   const paste = async () => {
     try {
-      const clip = await navigator.clipboard.readText()
+      const clip = await readClipboard(navigator.clipboard)
+      if (typeof clip !== 'string') { await readUpload(clip); return }
       if (clip.trim()) { reset(); setText(clip) }
     } catch { /* permission denied: the user can still paste by hand */ }
     input.current?.focus()
   }
 
-  const readUpload = async (file: File | undefined) => {
+  const readUpload = async (file: Blob | undefined) => {
     if (!file) return
     reset()
     const ctrl = new AbortController()
@@ -145,12 +146,16 @@ export default function App() {
     }
   }
 
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const file = e.clipboardData.files[0]
-    // Office apps put a picture next to copied text; the text is what the user meant.
-    if (!file || e.clipboardData.getData('text/plain')) return
-    e.preventDefault(); void readUpload(file)
-  }
+  // On the whole page: a copied screenshot should work without clicking into the box first.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = e.clipboardData && pastedFile(e.clipboardData)
+      if (!file) return
+      e.preventDefault(); void readUpload(file)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  })
 
   const onDrop = (e: DragEvent<HTMLFormElement>) => {
     setOver(false)
@@ -181,9 +186,9 @@ export default function App() {
             <label htmlFor="q" className="sr-only">İncelenecek içerik</label>
             <textarea
               id="q" ref={input} rows={1} maxLength={20000} value={text} spellCheck={false}
-              placeholder={reading ? 'Dosya okunuyor…' : 'Link, SMS ya da e-posta yapıştır…'} readOnly={reading}
+              placeholder={reading ? 'Dosya okunuyor…' : 'Link, mesaj ya da ekran görüntüsü yapıştır…'} readOnly={reading}
               onChange={e => { setText(e.target.value); if (phase === 'result' || error) reset() }}
-              onKeyDown={onKey} onPaste={onPaste}
+              onKeyDown={onKey}
             />
             <div className="box-bar">
               {kind

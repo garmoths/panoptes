@@ -106,6 +106,31 @@ export async function readFile(file: Blob, signal?: AbortSignal): Promise<Extrac
   }))
 }
 
+/** The file in a paste, or null when the text next to it is what the user meant. */
+export function pastedFile(data: Pick<DataTransfer, 'files' | 'getData'>): File | null {
+  const file = data.files[0]
+  if (!file) return null
+  const text = data.getData('text/plain').trim()
+  // Office apps put a picture next to copied text; Finder puts the file's own name there.
+  return !text || text.includes(file.name) ? file : null
+}
+
+/** What the paste button finds: an image when there is no text, otherwise the text. */
+export async function readClipboard(clipboard: Clipboard): Promise<Blob | string> {
+  if (typeof clipboard.read !== 'function') return clipboard.readText()
+  const items = await clipboard.read()
+  for (const item of items) {
+    if (!item.types.includes('text/plain')) continue
+    const text = await (await item.getType('text/plain')).text()
+    if (text.trim()) return text
+  }
+  for (const item of items) {
+    const type = item.types.find(t => t.startsWith('image/'))
+    if (type) return item.getType(type)
+  }
+  return ''
+}
+
 export type Claim = 'safe' | 'dangerous'
 
 /** Which corrections make sense: a red verdict can only be a false alarm, a green one only a miss. */

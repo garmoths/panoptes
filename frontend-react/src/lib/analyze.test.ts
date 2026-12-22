@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { authLine, claimsFor, detectKind, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
+import { authLine, claimsFor, detectKind, pastedFile, readClipboard, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
 
 const base: CheckResponse = { kind: 'url', risk: 0, level: 'safe', signals: [], listed_in: [], target: 'x.com', reachable: true, title: '', checked: ['url', 'brand'] }
 
@@ -81,5 +81,25 @@ describe('authLine', () => {
   })
   it('recognises raw e-mail source', () => {
     expect(detectKind('Delivered-To: a@b.com')).toBe('email')
+  })
+})
+
+describe('pasting', () => {
+  const file = new File(['x'], 'ekran.png', { type: 'image/png' })
+  const data = (files: File[], text = '') => ({ files: files as unknown as FileList, getData: () => text })
+  const item = (parts: Record<string, string>) => ({ types: Object.keys(parts), getType: async (t: string) => ({ type: t, text: async () => parts[t] }) })
+  const clipboard = (...items: unknown[]) => ({ read: async () => items }) as unknown as Clipboard
+
+  it('takes a copied image or a file copied in Finder, but not the picture next to Office text', () => {
+    expect(pastedFile(data([file]))).toBe(file)
+    expect(pastedFile(data([file], 'ekran.png'))).toBe(file)
+    expect(pastedFile(data([file], 'Kargonuz bekliyor'))).toBeNull()
+    expect(pastedFile(data([], 'x.top'))).toBeNull()
+  })
+  it('lets the button read an image too', async () => {
+    expect(await readClipboard(clipboard(item({ 'image/png': '' })))).toMatchObject({ type: 'image/png' })
+    expect(await readClipboard(clipboard(item({ 'image/png': '', 'text/plain': 'x.top' })))).toBe('x.top')
+    expect(await readClipboard(clipboard())).toBe('')
+    expect(await readClipboard({ readText: async () => 'eski' } as unknown as Clipboard)).toBe('eski')
   })
 })
