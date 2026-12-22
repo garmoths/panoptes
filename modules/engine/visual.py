@@ -198,7 +198,7 @@ def screenshot(url: str, profile: str = 'desktop', *, brand_ref: bool = False) -
     """A viewport PNG through the guarded render subprocess (no forms, downloads or websockets).
     ``brand_ref`` lets a brand's own login page be shot despite robots.txt (see render.ignores_robots)."""
     from .browser import render
-    seen = render(url, profile, mode='brand_ref' if brand_ref else '', timeout=90 if brand_ref else 45)
+    seen = render(url, profile, mode='brand_ref' if brand_ref else '', timeout=130 if brand_ref else 45)
     return seen.shot if seen else None
 
 

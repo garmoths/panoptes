@@ -63,7 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('ocr-models', help='download the two OCR models that read screenshots (GitHub, 9 MB)')
     dn = commands.add_parser('dataset-network', help='learn risky hosting networks and show infrastructure distributions')
     dn.add_argument('--backfill', action='store_true', help='first look up samples captured before network data existed')
-    commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
+    br = commands.add_parser('brand-refs', help='rebuild visual brand references from the real login pages (needs Playwright)')
+    br.add_argument('--brands', help='only these brands (names or domains, comma separated); the other references are kept')
+    br.add_argument('--mobile-only', action='store_true', help='one phone screenshot per page instead of two (half the data)')
     vis = commands.add_parser('dataset-visual', help='hash icons and stored screenshots of older samples')
     vis.add_argument('--measure', action='store_true', help='report visual_brand coverage on impersonating phishing samples')
     vis.add_argument('--shots', action='store_true', help='retake failed screenshots of samples captured in the last 24 h')
@@ -125,7 +127,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps(network.build_and_save(store), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'brand-refs':
         from modules.dataset import visual
-        sys.stdout.write(json.dumps(visual.build_refs(), indent=2, ensure_ascii=False) + '\n')
+        options: dict = {'urls': visual.pages_of(args.brands.split(',')), 'add': True} if args.brands else {}
+        if args.mobile_only:
+            options['profiles'] = ('mobile_tr',)
+        sys.stdout.write(json.dumps(visual.build_refs(**options), indent=2, ensure_ascii=False) + '\n')
     elif args.command == 'dataset-visual':
         from modules.dataset import visual
         from modules.dataset.store import Store

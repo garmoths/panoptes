@@ -76,7 +76,7 @@ def prune(refs: list[visual.Ref], legit: list[tuple[str, visual.VisualInfo]] | N
     return kept, {'shared_between_brands': len(shared), 'seen_on_legit_pages': len(generic - shared)}
 
 
-def collect_refs(urls: list[str], *, fetch: Callable[[str], Page | None] = fetch_page,
+def collect_refs(urls: list[str], *, profiles: tuple[str, ...] = PROFILES, fetch: Callable[[str], Page | None] = fetch_page,
                  shoot: Callable[[str, str], bytes | None] | None = None,
                  fetch_image: Callable[[str], bytes | None] | None = None) -> tuple[list[visual.Ref], dict]:
     targets = [(u, b) for u in urls if (b := brand_for(u)) is not None]
@@ -106,7 +106,7 @@ def collect_refs(urls: list[str], *, fetch: Callable[[str], Page | None] = fetch
         for found in pool.map(icons, targets):
             refs += found
     with ThreadPoolExecutor(3) as pool:
-        for found in pool.map(pages, [(u, b, p) for u, b in targets for p in PROFILES]):
+        for found in pool.map(pages, [(u, b, p) for u, b in targets for p in profiles]):
             refs += found
 
     def avg(xs: list[float]) -> float | None:
@@ -115,8 +115,21 @@ def collect_refs(urls: list[str], *, fetch: Callable[[str], Page | None] = fetch
                   'seconds_icons': avg(timings['icons']), 'seconds_screenshot': avg(timings['screenshot'])}
 
 
-def build_refs(store: Store | None = None, urls: list[str] | None = None, **kw) -> dict:
+def pages_of(brands: list[str]) -> list[str]:
+    """The listed login pages of the named brands (name or domain, any case)."""
+    wanted = {b.strip().casefold() for b in brands if b.strip()}
+    urls = [u for u in login_pages() if (b := brand_for(u)) and wanted & {b.name.casefold(), *b.domains}]
+    if not urls:
+        raise ValueError('Bu markalar için kayıtlı giriş sayfası yok: ' + ', '.join(brands))
+    return urls
+
+
+def build_refs(store: Store | None = None, urls: list[str] | None = None, *, add: bool = False, **kw) -> dict:
+    """``add`` keeps the existing references and only renews the ones that were captured again."""
     refs, stats = collect_refs(urls if urls is not None else login_pages(), **kw)
+    if add:
+        renewed = {(r.kind, r.source) for r in refs}
+        refs += [r for r in visual.references(visual.REFS_FILE) if (r.kind, r.source) not in renewed]
     legit = [(s.final_url or s.url, visual.VisualInfo.from_dict(s.visual))
              for s in (store or Store()).load() if s.label == 0 and s.visual]
     kept, dropped = prune(refs, legit)

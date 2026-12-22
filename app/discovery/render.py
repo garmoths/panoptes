@@ -113,13 +113,13 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
         page = context.new_page()
         page.set_default_timeout(10000)
         try:
-            response = page.goto(url, wait_until='domcontentloaded', timeout=20000)
+            response = page.goto(url, wait_until='domcontentloaded', timeout=70000 if roomy else 20000)
             if response is None or not 200 <= response.status < 300:
                 return {}
             # Script-built pages (SPA phishing kits) draw after DOMContentLoaded: give them a moment.
             with contextlib.suppress(Exception):  # long-polling pages never go idle; capture what is there
-                page.wait_for_load_state('networkidle', timeout=4000)
-            page.wait_for_timeout(600)
+                page.wait_for_load_state('networkidle', timeout=15000 if roomy else 4000)
+            page.wait_for_timeout(5000 if roomy else 600)   # a reference must not show a loading screen
             _, final_host, _ = canonical_url(page.url)
             if any(final_host == h or final_host.endswith('.' + h) for h in exclusions):
                 return {}

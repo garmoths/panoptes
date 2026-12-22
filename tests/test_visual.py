@@ -202,6 +202,24 @@ def test_build_refs_maps_login_pages_to_brands_and_writes_hashes_only(tmp_path):
     assert len(visual.REFS_FILE.read_bytes()) < 20_000, 'hashes, not images'
 
 
+def test_adding_some_brands_keeps_the_other_references(tmp_path):
+    def build(url, look, **kw):
+        return dataset_visual.build_refs(Store(tmp_path / 'ds'), [url], fetch=lambda u: None, shoot=lambda u, p: png(look), **kw)
+    build('https://www.akbank.com/giris', login_page(header=(200, 20, 30)))
+    out = build('https://sube.garantibbva.com.tr/isube/login', login_page(), add=True, profiles=('mobile_tr',))
+    refs = json.loads(visual.REFS_FILE.read_text())['refs']
+    assert {r['brand'] for r in refs} == {'Akbank', 'Garanti BBVA'} and out['refs'] == 2
+    again = build('https://sube.garantibbva.com.tr/isube/login', login_page(accent=(10, 200, 90)), add=True, profiles=('mobile_tr',))
+    assert again['refs'] == 2, 'a page captured again replaces its old reference'
+
+
+def test_pages_of_takes_names_and_domains():
+    pages = dataset_visual.pages_of(['netflix', ' garantibbva.com.tr '])
+    assert 'https://www.netflix.com/login' in pages and all('netflix' in u or 'garanti' in u for u in pages)
+    with pytest.raises(ValueError):
+        dataset_visual.pages_of(['olmayan marka'])
+
+
 def test_samples_keep_visual_hashes_and_evaluation_uses_them(tmp_path):
     _refs()
     store = Store(tmp_path / 'ds')
