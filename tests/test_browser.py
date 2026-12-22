@@ -77,7 +77,7 @@ def test_a_failing_or_stubbed_browser_never_breaks_the_check(monkeypatch):
 def test_script_redirect_to_a_trusted_site_is_no_praise():
     url = 'https://panel-ekran.com/login'
     codes, _, _ = run(url, Page(url, 200, SHELL), Rendered('https://www.google.com/', '<title>Google</title>'))
-    assert 'trusted_domain' not in codes and 'bait_redirect' in codes
+    assert 'trusted_domain' not in codes and 'decoy_redirect' in codes
 
 
 def test_one_capture_reads_robots_once_per_site():
@@ -137,3 +137,47 @@ def test_investment_promises_need_two_kinds_and_an_asset():
     assert investment_signals('Crypto trading: guaranteed profit, choose an investment plan')
     assert not investment_signals('Yatırım planı ve günlük kazanç üzerine bir yazı')
     assert not investment_signals('Bitcoin fiyatı bugün yükseldi')
+
+
+def test_landing_on_an_encyclopedia_or_search_page_is_hiding():
+    codes, risk, _ = run('https://verify.ornek-magaza.com/', Page('https://www.wikipedia.org/', 200, '<title>Wikipedia</title>'), None)
+    assert 'decoy_redirect' in codes and 'trusted_domain' not in codes and risk >= 30
+    # A country domain of the same name and a shortened link are ordinary.
+    assert 'decoy_redirect' not in run('https://google.pl/', Page('https://www.google.com/', 200, '<p>x</p>'), None)[0]
+    assert 'decoy_redirect' not in run('https://bit.ly/abc', Page('https://www.google.com/', 200, '<p>x</p>'), None)[0]
+    assert 'decoy_redirect' not in run('https://ornek.com/', Page('https://www.google.com/maps/place/x', 200, '<p>x</p>'), None)[0]
+
+
+def test_a_brand_forwarding_its_spare_name_is_not_flagged():
+    own = run('https://garantibva.com/', Page('https://www.garantibbva.com.tr/', 200, '<p>x</p>'), None)
+    assert own[1] < 30
+    lure = run('https://microsoft365-ornek.com/', Page('https://login.microsoftonline.com/common/oauth2/authorize', 200, '<p>x</p>'), None)
+    assert lure[1] >= 60
+
+
+def test_i_for_l_look_alike_and_misspelled_title():
+    assert 'lookalike' in {s.code for s in url_signals(parse('https://robiox.com.gr/users/1'))}
+    assert 'lookalike' not in {s.code for s in url_signals(parse('https://www.roblox.com/'))}
+    url = 'https://rcornek.com/'
+    page = '<title>{}</title><form><input type="password"></form>'
+    assert 'brand_misspelled' in run(url, Page(url, 200, page.format('Mcrosoft Login')), None)[0]
+    assert 'brand_misspelled' not in run(url, Page(url, 200, page.format('Üye girişi')), None)[0]
+
+
+def test_wix_own_sign_in_is_not_a_customer_page():
+    assert 'shared_host' not in {s.code for s in url_signals(parse('https://users.wix.com/signin'))}
+    assert 'shared_host' in {s.code for s in url_signals(parse('https://kotu.wixsite.com/giris'))}
+
+
+@pytest.mark.parametrize(('header', 'body', 'charset'), [
+    ('text/html', '<title>Şifre girişi</title>', 'utf-8'),
+    ('text/html', '<meta charset="windows-1254"><title>Şifre girişi</title>', 'windows-1254'),
+    ('text/html; charset=iso-8859-9', '<title>Şifre girişi</title>', 'iso-8859-9'),
+    ('text/html', '<meta charset="uydurma"><title>Şifre girişi</title>', 'utf-8'),
+])
+def test_turkish_letters_survive_a_missing_charset(header, body, charset):
+    import requests
+    r = requests.Response()
+    r._content, r.headers['content-type'] = body.encode(charset), header
+    r.encoding = requests.utils.get_encoding_from_headers(r.headers)
+    assert 'Şifre girişi' in engine.page_text(r)

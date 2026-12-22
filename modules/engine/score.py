@@ -10,6 +10,7 @@ are read from ``data/weights.json`` and override the hand-set defaults per signa
 import json
 import logging
 import math
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
@@ -28,7 +29,7 @@ from .page_signals import Page, investment_signals, page_signals
 from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
-from .url_signals import brand_owned, is_trusted, url_signals
+from .url_signals import SHORTENERS, brand_owned, is_trusted, url_signals
 from .visual import VisualInfo, hash_image, live_visual, visual_signals
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ def fetch_page(url: str, headers: dict[str, str] | None = None) -> Page | None:
             logger.debug('Fetch failed for %s', candidate, exc_info=True)
             continue
         ctype = r.headers.get('content-type', '')
-        return Page(url=r.url, status=r.status_code, html=r.text if 'html' in ctype or not ctype else '')
+        return Page(url=r.url, status=r.status_code, html=page_text(r) if 'html' in ctype or not ctype else '')
     return None
 
 
@@ -162,6 +163,41 @@ def _content_signals(t: Target, page: Page) -> list[Signal]:
     return found + kits.kit_signals(page.html, page.url)
 
 
+#: Where kits send scanners and unwanted visitors: a site nobody would doubt.
+DECOYS = frozenset({'google.com', 'wikipedia.org', 'bing.com', 'yahoo.com', 'duckduckgo.com', 'baidu.com', 'example.com'})
+CHARSET = re.compile(rb'<meta[^>]{0,200}charset\s*=\s*["\']?\s*([a-z0-9_-]+)', re.I)
+
+
+def page_text(r) -> str:
+    """The HTML as a browser reads it. Without a charset header ``requests`` assumes Latin-1, which turns
+    'şifre' into 'ÅŸifre'; browsers look at the meta tag, and today's pages are UTF-8."""
+    if 'charset' not in r.headers.get('content-type', '').lower():
+        found = CHARSET.search(r.content[:4096])
+        encoding = found.group(1).decode() if found else 'utf-8'
+        try:
+            return r.content.decode(encoding, 'replace')
+        except LookupError:
+            return r.content.decode('utf-8', 'replace')
+    return r.text
+
+
+def _landing(first: Target, final: Target, signals: list[Signal], trust: bool) -> list[Signal]:
+    """Signals of the site a link ends up on. Landing on a trusted site must not clear a deceptive link."""
+    s = url_signals(final, trust=trust)
+    front = not final.path.strip('/')
+    codes = {x.code for x in signals}
+    if front and final.registrable in DECOYS and first.label != final.label and first.registrable not in SHORTENERS:
+        s.append(Signal('decoy_redirect', 30, f'Link, ziyaretçiyi ilgisiz bir sitenin ({final.registrable}) ana sayfasına atıyor: '
+                                              'gerçek içeriğini kontrol araçlarından gizleyen sitelerin sık yaptığı bir hareket.'))
+    else:
+        s += _bait_redirect(first, final, signals)
+    # A brand's spare spelling that forwards to its own front page is the brand protecting its name.
+    own_spare = front and brand_owned(final) and codes & BAIT <= {'lookalike', 'brand_in_host'}
+    if any(x.code in ('decoy_redirect', 'bait_redirect') for x in s) or (codes & BAIT and not own_spare):
+        s = [x for x in s if x.code != 'trusted_domain']
+    return s
+
+
 def _bait_redirect(first: Target, final: Target, signals: list[Signal]) -> list[Signal]:
     """A login-looking deep link that lands on some other site's front page: the kit was closed or hides from us."""
     path = final.path.strip('/')
@@ -184,7 +220,7 @@ def _browser_signals(first: Target, t: Target, page: Page, seen: live.Rendered, 
     s: list[Signal] = []
     final = parse(seen.url or page.url)
     if final.registrable != t.registrable:
-        s += url_signals(final, trust=trust) + _bait_redirect(first, final, url_signals(first, trust=trust))
+        s += _landing(first, final, url_signals(first, trust=trust), trust)
         if trust and is_trusted(final):
             # The script sent us to a well-known site; that is no praise for the link that did it.
             return t, page, [x for x in s if x.weight > 0]
@@ -264,12 +300,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             final = parse(page.url)
             if final.registrable != t.registrable:
                 # Judge where the visitor actually lands.
-                bait = _bait_redirect(t, final, signals)
-                landed = url_signals(final, trust=trust)
-                if bait:
-                    # Kits send scanners to a well-known site: landing there does not clear a bait link.
-                    landed = [x for x in landed if x.code != 'trusted_domain']
-                signals += landed + bait
+                signals += _landing(t, final, signals, trust)
                 t = final
             if page.html:
                 signals += _content_signals(t, page)

@@ -4,8 +4,9 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from bs4 import BeautifulSoup, Tag
+from rapidfuzz.distance import Levenshtein
 
-from .brands import Brand
+from .brands import BRANDS, Brand
 from .signals import Signal, Target, fold, parse
 from .url_signals import brands_in, is_trusted
 
@@ -82,6 +83,16 @@ def _inputs(soup: Tag) -> list[str]:
     return out
 
 
+def misspelled_brand(title: str) -> Brand | None:
+    """'Mcrosoft Login': a brand one letter off, a trick against filters that look for the exact name."""
+    words = [w for w in re.findall(r'[a-z]+', fold(title)) if len(w) >= 6]
+    for b in BRANDS:
+        for k in b.keywords:
+            if len(k) >= 7 and any(w != k and Levenshtein.distance(w, k) == 1 for w in words):
+                return b
+    return None
+
+
 def investment_signals(text: str) -> list[Signal]:
     """Fake investment platforms ask for no brand or password at first; their promises give them away."""
     folded = fold(text)
@@ -124,6 +135,10 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
         s.append(Signal('brand_login_offsite', 50, f'Sayfa {b.name} gibi görünüp bilgi istiyor ama {b.name} sitesinde değil.'))
     elif page.brands:
         s.append(Signal('brand_on_page', 10, f'Sayfada "{page.brands[0].name}" geçiyor ama site ona ait değil.'))
+    if has_password and not page.brands:
+        fake = misspelled_brand(title)
+        if fake and t.registrable not in fake.domains:
+            s.append(Signal('brand_misspelled', 30, f'Başlıkta "{fake.name}" adı bir harf farkla yazılmış ve sayfa şifre istiyor.'))
     if cards:
         s.append(Signal('card_form', 12, 'Sayfa kart numarası / CVV gibi ödeme bilgileri istiyor.'))
     elif has_password and not page.brands:

@@ -22,6 +22,8 @@ SERVICE_WORDS = frozenset('app service services check rinnovi rinnovo rinnova re
                           'confirm conferma auth online help alert notice giris dogrula guncelle hesap odeme destek musteri'.split())
 #: /Mylogin/45cc037b5fc46a93c: a login path carrying a per-victim token.
 TOKEN_PATH = re.compile(r'/[a-z_-]*(?:login|signin|verify|account|auth|secure|giris)[a-z_-]*/[0-9a-f]{16,}(?:[/.?]|$)', re.I)
+#: The hosting platform's own pages, which customers cannot claim.
+PLATFORM_HOSTS = frozenset({'users.wix.com', 'manage.wix.com', 'support.wix.com'})
 #: Names that promise an investment; only counts for a domain under a year old (domain_signals).
 FINANCE_NAME = re.compile(r'invest|(?<!live)(?<!wood)stock(?!holm|ing|ist)|forex|crypto|kripto|yatirim|borsa|trading|trader|broker|vest$')
 HOMOGLYPHS = str.maketrans({'0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's'})
@@ -109,11 +111,14 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
     if not in_host and not disguised and not own and len(t.label) >= 4:
         raw_label = t.label.replace('-', '')
         folded = raw_label.translate(HOMOGLYPHS)
+        swapped = folded.replace('i', 'l')   # robiox, paypai: a capital I reads as l
 
         def near(official: str) -> bool:
             if raw_label == official:
                 return False
             if folded == official:  # paypa1 -> paypal
+                return True
+            if len(official) >= 5 and swapped == official.replace('i', 'l'):
                 return True
             d = Levenshtein.distance(folded, official)
             return (len(official) >= 7 and d == 1) or (len(official) >= 10 and d == 2)
@@ -128,7 +133,7 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
         s.append(Signal('punycode', 25, 'Alan adı, Latin harflerine benzeyen yabancı karakterler içeriyor (punycode).'))
     if t.suffix.split('.')[-1] in SUSPICIOUS_TLDS:
         s.append(Signal('suspicious_tld', 10, f'.{t.suffix} uzantısı oltalama sitelerinde sık kullanılıyor.'))
-    if shared and t.host not in (t.registrable, 'www.' + t.registrable):
+    if shared and t.host not in (t.registrable, 'www.' + t.registrable) and t.host not in PLATFORM_HOSTS:
         s.append(Signal('shared_host', 18, f'Site, herkesin ücretsiz sayfa açabildiği {t.registrable} platformunda.'))
     if t.registrable in SHORTENERS:
         s.append(Signal('shortener', 12, 'Kısaltılmış link; gerçek hedef gizleniyor.'))
