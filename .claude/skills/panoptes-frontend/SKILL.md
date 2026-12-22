@@ -11,7 +11,7 @@ Stack: React 19, Vite, TypeScript, plain CSS (`src/styles.css`), three.js. No ro
 
 ## Structure
 
-- `src/EyeField.tsx`: the hero background, a canvas grid of small closed eyes (Argus Panoptes). See Motion.
+- `src/EyeField.tsx`: the hero background (raw WebGL2, shader in `src/eyes.glsl.ts`): rings of eyes struck into black metal, growing outward from the coin like a peacock's tail (Argus Panoptes). Same material as the coin, lit by one slow softbox; engraved contour lines, never hair-like rays. It fades into black toward the copy and the menu, with no visible box edges. The canvas is opaque, so it stays at `z-index: -1`. See Motion.
 - `src/Nav.tsx`: transparent and full width at the top; after 48px of scroll it draws in to a floating pill with a "Kontrol et" button back to the tool. One highlight glides between links. `src/links.ts` feeds nav and footer; in-page links hide on phones.
 - `src/Footer.tsx`: one line, the way back to the tool, real links only, the giant wordmark whose "o" is an eye that follows the mouse, and the disclaimer.
 - `src/App.tsx`: headline, the input box (paste button, kind label, Enter hint), example chips, the verdict card (score ring, reason icons).
@@ -41,7 +41,7 @@ Schibsted Grotesk for UI, headlines and the input text; IBM Plex Mono for tags, 
 ## Motion
 
 - Motion explains state: the object and its scanner bar mean "scanning"; the flip means "decided". The left column only animates the verdict card's 350ms rise and the meter fill.
-- The eye field follows the same states: asleep at rest (a few open now and then, those near the mouse open and look at it), a scan wakes them in a wave from the input box, the verdict sends back one wave in its colour. It never draws behind text or the coin; the stage sits on it with `mix-blend-mode: screen`.
+- The eye field follows the same states: half asleep at rest (a few open now and then, those near the mouse open and look at it), a scan wakes them in a wave from the input box, the verdict sends back one wave in its colour. It never draws behind text or the coin; the stage sits on it with `mix-blend-mode: screen`.
 - Respect `prefers-reduced-motion`: no glitch, slow spin, a still eye field.
 - The engine pauses when the canvas is off-screen or the tab is hidden.
 

@@ -1,17 +1,41 @@
 import { useEffect, useRef } from 'react'
 import type { Phase } from './coin/engine'
+import { FRAGMENT, VERTEX } from './eyes.glsl'
 import type { Level } from './lib/analyze'
 
-// The hundred eyes of Argus Panoptes, as the hero's background. Closed, they are a quiet grid of
-// dashes. Near the mouse they open and look at it; a scan wakes all of them in a wave that starts
-// at the input box; the verdict sends one wave back in its own colour and they fall asleep again.
+// The hundred eyes of Argus Panoptes, as the hero's background: rings of eyes struck into black
+// metal around the coin. A few open now and then, those near the mouse look at it; a scan wakes
+// all of them in a wave from the input box; the verdict sends one wave back in its own colour and
+// they fall asleep again. Without WebGL2 the background simply stays black.
 
-const GAP = 38
-const REACH = 170
 const WAVE = 1150            // px per second
-const TINT: Record<Level, string> = { safe: '74,222,128', suspicious: '250,204,21', danger: '248,113,113', unknown: '161,161,170' }
+const TINT: Record<Level, [number, number, number]> = {
+  safe: [0.29, 0.87, 0.5], suspicious: [0.98, 0.8, 0.08], danger: [0.97, 0.44, 0.44], unknown: [0.63, 0.63, 0.67],
+}
+const PHASE: Record<Phase, number> = { idle: 0, scanning: 1, result: 2 }
 
-interface Eye { x: number; y: number; open: number; dim: number; wakeAt: number; sleepAt: number }
+function build(gl: WebGL2RenderingContext) {
+  const program = gl.createProgram()
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+    const shader = gl.createShader(type)
+    if (!shader) return null
+    gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(shader))
+  }
+  gl.bindAttribLocation(program, 0, 'at')
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
+  gl.useProgram(program)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+  const cache = new Map<string, WebGLUniformLocation | null>()
+  return (name: string) => {
+    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name))
+    return cache.get(name) ?? null
+  }
+}
 
 export default function EyeField({ phase, level }: { phase: Phase; level: Level | null }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -20,94 +44,71 @@ export default function EyeField({ phase, level }: { phase: Phase; level: Level 
   useEffect(() => { state.current = { phase, level, since: performance.now() } }, [phase, level])
 
   useEffect(() => {
-    const el = canvas.current, ctx = el?.getContext('2d'), hero = el?.parentElement
-    if (!el || !ctx || !hero) return
+    const el = canvas.current, hero = el?.parentElement
+    const gl = el?.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' })
+    if (!el || !gl || !hero) return
+    let at = build(gl)
     const still = matchMedia('(prefers-reduced-motion: reduce)')
-    let eyes: Eye[] = [], w = 0, h = 0, raf = 0, last = 0, visible = true
-    let box = { x: 0, y: 0 }, coin = { x: 0, y: 0 }
-    const mouse = { x: -1e4, y: -1e4 }
-
-    const centre = (selector: string) => {
-      const a = hero.querySelector(selector)?.getBoundingClientRect(), b = el.getBoundingClientRect()
-      return a ? { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, r: Math.min(a.width, a.height) / 2 } : { x: w / 2, y: h / 2, r: 0 }
-    }
+    const mouse = { x: 0, y: 0, toX: 0, toY: 0, near: 0, on: false }
+    let raf = 0, last = 0, visible = true
 
     const layout = () => {
-      const ratio = Math.min(devicePixelRatio, 2)
-      w = el.clientWidth; h = el.clientHeight
-      el.width = w * ratio; el.height = h * ratio
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      const stage = centre('.stage'), top = el.getBoundingClientRect()
-      // Text the eyes keep clear of: headline, lede, input and verdict; the logo and the menu.
-      const words = [...hero.querySelectorAll('.copy > *'), ...document.querySelectorAll('.brand, .nav-links')]
-        .map(n => n.getBoundingClientRect()).filter(r => r.width && r.height)
-        .map(r => ({ l: r.left - top.left - 14, r: r.right - top.left + 14, t: r.top - top.top - 10, b: r.bottom - top.top + 10 }))
-      box = centre('.box'); coin = stage
-      const old = eyes
-      eyes = []
-      const cols = Math.floor(w / GAP), rows = Math.floor(h / GAP), left = (w - (cols - 1) * GAP) / 2
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        const x = left + c * GAP + (r % 2 ? GAP / 2 : 0), y = GAP / 2 + r * GAP
-        // Absent behind words and the coin, fading out toward the fold.
-        const onWords = words.some(b => x > b.l && x < b.r && y > b.t && y < b.b)
-        const nearCoin = Math.min(1, Math.max(0, (Math.hypot(x - stage.x, y - stage.y) / (stage.r || 1) - 0.62) * 2.2))
-        const dim = nearCoin * (onWords ? 0 : 1) * Math.min(1, (h - y) / 170)
-        if (dim > 0.03) eyes.push({ x, y, dim, open: old[eyes.length]?.open ?? 0, wakeAt: performance.now() + Math.random() * 14000, sleepAt: 0 })
+      if (!at) return
+      const w = el.clientWidth, h = el.clientHeight, wide = w > 860
+      const ratio = Math.min(devicePixelRatio, wide ? 1.5 : 2)
+      el.width = Math.round(w * ratio); el.height = Math.round(h * ratio)
+      gl.viewport(0, 0, el.width, el.height)
+      const top = el.getBoundingClientRect()
+      const rect = (n: Element | null) => {
+        const r = n?.getBoundingClientRect()
+        return r ? { x: r.left - top.left + r.width / 2, y: r.top - top.top + r.height / 2, w: r.width / 2, h: r.height / 2 } : { x: w / 2, y: h / 2, w: 1, h: 1 }
       }
+      const stage = rect(hero.querySelector('.stage')), box = rect(hero.querySelector('.box'))
+      gl.uniform2f(at('size'), w, el.height / ratio)
+      gl.uniform1f(at('ratio'), ratio)
+      // The scene sets the coin a little right of centre on wide screens.
+      gl.uniform2f(at('coin'), stage.x + (wide ? stage.w * 0.085 : 0), stage.y)
+      gl.uniform1f(at('clear'), Math.min(stage.w, stage.h))
+      gl.uniform1f(at('count'), wide ? 40 : 26)
+      gl.uniform2f(at('box'), box.x, box.y)
+      const words = rect(hero.querySelector('.copy'))
+      // On wide screens the padding above the headline belongs to the fade.
+      gl.uniform4f(at('words'), words.x, words.y + (wide ? 50 : 0), words.w, words.h - (wide ? 50 : 0))
+      gl.uniform1f(at('feather'), wide ? 200 : 70)
     }
 
     const draw = (now: number, dt: number) => {
-      ctx.clearRect(0, 0, w, h)
-      const { level, since } = state.current
-      // Reduced motion: one still frame of a sleeping field, no waves.
-      const phase = still.matches ? 'idle' : state.current.phase
-      const front = (now - since) / 1000 * WAVE
-      const ease = still.matches ? 1 : Math.min(dt * 7, 1)
-      ctx.lineCap = 'round'
-      for (const e of eyes) {
-        const near = Math.max(0, 1 - Math.hypot(e.x - mouse.x, e.y - mouse.y) / REACH)
-        const reached = front - Math.hypot(e.x - box.x, e.y - box.y)
-        let want = Math.min(1, near * 1.7), band = 0
-        if (now > e.wakeAt) { e.sleepAt = now + 1800 + Math.random() * 2600; e.wakeAt = e.sleepAt + 6000 + Math.random() * 16000 }
-        if (now < e.sleepAt || (still.matches && (e.x * 7 + e.y * 3) % 11 < 1)) want = Math.max(want, 0.75)
-        if (phase === 'scanning' && reached > 0) want = 1
-        if (phase === 'result') {
-          if (reached < 0) want = 1
-          band = reached > -90 && reached < 160 ? 1 - Math.abs(reached - 35) / 125 : 0
-        }
-        e.open += (want - e.open) * ease
-        const alpha = Math.min(1, (0.17 + 0.5 * e.open + 0.4 * band) * e.dim)
-        const colour = band > 0 && level ? TINT[level] : '237,237,239'
-        ctx.strokeStyle = `rgba(${colour},${alpha})`
-        ctx.lineWidth = 1
-        const half = 4 + 4.5 * e.open, lid = 6.2 * e.open
-        ctx.beginPath()
-        ctx.moveTo(e.x - half, e.y)
-        ctx.quadraticCurveTo(e.x, e.y - lid * 1.7, e.x + half, e.y)
-        ctx.quadraticCurveTo(e.x, e.y + lid * 1.5, e.x - half, e.y)
-        ctx.stroke()
-        if (e.open < 0.25) continue
-        const at = phase === 'scanning' ? coin : mouse.x > -1e3 ? mouse : coin
-        const angle = Math.atan2(at.y - e.y, at.x - e.x), far = Math.min(1, Math.hypot(at.x - e.x, at.y - e.y) / 60)
-        ctx.fillStyle = ctx.strokeStyle
-        ctx.beginPath()
-        ctx.arc(e.x + Math.cos(angle) * 3.4 * far, e.y + Math.sin(angle) * 1.5 * far, 1.9 * e.open, 0, Math.PI * 2)
-        ctx.fill()
-      }
+      if (!at) return
+      const { phase, level, since } = state.current
+      const k = 1 - Math.exp(-dt * 9)
+      mouse.x += (mouse.toX - mouse.x) * k; mouse.y += (mouse.toY - mouse.y) * k
+      mouse.near += ((mouse.on ? 1 : 0) - mouse.near) * k
+      gl.uniform2f(at('mouse'), mouse.x, mouse.y)
+      gl.uniform1f(at('near'), mouse.near)
+      // Reduced motion: one still frame, no waves.
+      gl.uniform1f(at('time'), still.matches ? 40 : 40 + (now / 1000) % 7200)
+      gl.uniform1i(at('phase'), still.matches ? 0 : PHASE[phase])
+      gl.uniform1f(at('front'), Math.min((now - since) / 1000 * WAVE, 1e5))
+      gl.uniform3fv(at('tint'), TINT[level ?? 'unknown'])
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
 
     const frame = (now: number) => {
       raf = 0
-      if (now - last > 15) { draw(now, Math.min((now - last) / 1000, 0.1)); last = now }
+      draw(now, Math.min((now - last) / 1000, 0.1)); last = now
       if (visible && !still.matches) raf = requestAnimationFrame(frame)
     }
     const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame) } }
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
       const r = el.getBoundingClientRect()
-      mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top
+      mouse.toX = e.clientX - r.left; mouse.toY = e.clientY - r.top
+      if (!mouse.on && mouse.near < 0.05) { mouse.x = mouse.toX; mouse.y = mouse.toY }
+      mouse.on = true
     }
-    const leave = () => { mouse.x = mouse.y = -1e4 }
+    const leave = () => { mouse.on = false }
+    const lost = (e: Event) => { e.preventDefault(); at = null }
+    const restored = () => { at = build(gl); layout(); wake() }
 
     const size = new ResizeObserver(() => { layout(); wake() })
     size.observe(el)
@@ -118,10 +119,14 @@ export default function EyeField({ phase, level }: { phase: Phase; level: Level 
     seen.observe(el)
     addEventListener('pointermove', move, { passive: true })
     document.documentElement.addEventListener('pointerleave', leave)
+    el.addEventListener('webglcontextlost', lost)
+    el.addEventListener('webglcontextrestored', restored)
     return () => {
       cancelAnimationFrame(raf); size.disconnect(); seen.disconnect()
       removeEventListener('pointermove', move)
       document.documentElement.removeEventListener('pointerleave', leave)
+      el.removeEventListener('webglcontextlost', lost)
+      el.removeEventListener('webglcontextrestored', restored)
     }
   }, [])
 
