@@ -18,24 +18,27 @@ from pathlib import Path
 
 from app.outbound import UnsafeTarget, safe_get
 
+from . import browser as live
 from . import cloaking, feeds, kits
 from . import model as learned_model
 from .domain_signals import domain_created, domain_registrar, domain_signals
 from .features import extract as extract_features
 from .network_signals import NetInfo, network_info, network_signals
-from .page_signals import Page, page_signals
+from .page_signals import Page, investment_signals, page_signals
 from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
 from .url_signals import brand_owned, is_trusted, url_signals
-from .visual import VisualInfo, live_visual, visual_signals
+from .visual import VisualInfo, hash_image, live_visual, visual_signals
 
 logger = logging.getLogger(__name__)
 
 #: Page signals that describe every login or payment page, so they say nothing on a brand's own domain.
 #: Exfiltration (Telegram, wallet drain, homoglyph titles, offsite forms) still counts there.
 OWN_PAGE_EXEMPT = frozenset({'card_form', 'password_form', 'bare_login', 'redirect_stub', 'brand_on_page',
-                             'brand_login_title', 'document_lure', 'hidden_from_search'})
+                             'brand_login_title', 'document_lure', 'hidden_from_search', 'investment_lure'})
+#: URL evidence that a link was dressed up as a login or service page.
+BAIT = frozenset({'lure_words', 'service_subdomain', 'token_path', 'hidden_path', 'brand_in_host', 'brand_in_path', 'lookalike'})
 
 #: Higher K = more evidence needed for the same score. Calibrated by scripts/benchmark.py.
 K = 34.0
@@ -75,6 +78,7 @@ Fetcher = Callable[[str], Page | None]
 Rdap = Callable[[str], datetime | None]
 NetLookup = Callable[[Target], NetInfo | None]
 VisualLookup = Callable[[Page], VisualInfo | None]
+BrowserLookup = Callable[[str], live.Rendered | None]
 
 
 def live_network(t: Target) -> NetInfo | None:
@@ -150,6 +154,53 @@ def _safe_visual(lookup: VisualLookup, page: Page) -> VisualInfo | None:
         return None
 
 
+def _content_signals(t: Target, page: Page) -> list[Signal]:
+    found = page_signals(t, page)
+    if brand_owned(t):
+        # Core rule: a brand's own login or card page asking for a login or a card is the brand.
+        found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]
+    return found + kits.kit_signals(page.html, page.url)
+
+
+def _bait_redirect(first: Target, final: Target, signals: list[Signal]) -> list[Signal]:
+    """A login-looking deep link that lands on some other site's front page: the kit was closed or hides from us."""
+    path = final.path.strip('/')
+    if final.registrable == first.registrable or path or not first.path.strip('/') or not BAIT & {s.code for s in signals}:
+        return []
+    return [Signal('bait_redirect', 18, f'Giriş sayfası gibi görünen link, ilgisiz bir sitenin ({final.registrable}) ana sayfasına atıyor: '
+                                        'sahte sayfa kapatılmış ya da bizden gizleniyor olabilir.')]
+
+
+def _safe_browser(lookup: BrowserLookup, url: str) -> live.Rendered | None:
+    try:
+        return lookup(url)
+    except Exception:
+        logger.debug('Browser lookup failed', exc_info=True)
+        return None
+
+
+def _browser_signals(first: Target, t: Target, page: Page, seen: live.Rendered, trust: bool) -> tuple[Target, Page, list[Signal]]:
+    """Judge the page as it looks after its scripts ran."""
+    s: list[Signal] = []
+    final = parse(seen.url or page.url)
+    if final.registrable != t.registrable:
+        s += url_signals(final, trust=trust) + _bait_redirect(first, final, url_signals(first, trust=trust))
+        if trust and is_trusted(final):
+            # The script sent us to a well-known site; that is no praise for the link that did it.
+            return t, page, [x for x in s if x.weight > 0]
+        t = final
+    drawn = Page(seen.url or page.url, page.status, seen.html)
+    if seen.html:
+        s += _content_signals(t, drawn)
+        page = drawn
+    if not brand_owned(t):
+        s += live.screen_signals(t, drawn, seen.text) + investment_signals(seen.text)
+    shot = hash_image(seen.shot, colours=True) if seen.shot else None
+    if shot:
+        s += visual_signals(t, VisualInfo(shot=shot))
+    return t, page, s
+
+
 def _dedupe(signals: list[Signal]) -> list[Signal]:
     seen: dict[str, Signal] = {}
     for s in signals:
@@ -161,7 +212,8 @@ def _dedupe(signals: list[Signal]) -> list[Signal]:
 def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_created,
                 learned: bool = True, trust: bool = True, fetch_mobile: Fetcher | None | bool = True,
                 network: NetLookup | None | bool = True, model: bool = True,
-                visual: VisualLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
+                visual: VisualLookup | None | bool = True,
+                browser: BrowserLookup | None | bool = True) -> tuple[Target, list[Signal], Page | None, list[str]]:
     """Every signal for ``url``. ``trust=False`` ignores the trusted list so a real brand page is
     judged on its content (used to measure false alarms on hard negatives, never for users).
 
@@ -169,7 +221,8 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     the real mobile fetcher only when ``fetch`` is the real fetcher too, so callers that pass a
     stub ``fetch`` never reach the network by accident; pass None to skip the second view.
     ``network`` (certificate, DNS, hosting) follows the same rule and runs alongside the fetch.
-    ``visual`` (the page's favicon/logo images, a screenshot when enabled) follows the same rule.
+    ``visual`` (the page's favicon/logo images) follows the same rule, and so does ``browser``: the page
+    opened in the guarded browser, only when the other signals have not already settled the verdict.
     ``model`` adds the learned model's ``ml_model`` signal when a trained model file exists
     (training passes False so the model never learns from itself).
     """
@@ -189,6 +242,10 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         visual_lookup: VisualLookup | None = live_visual if fetch is fetch_page else None
     else:
         visual_lookup = visual or None
+    if browser is True:
+        browser_lookup: BrowserLookup | None = live.live_browser if fetch is fetch_page else None
+    else:
+        browser_lookup = browser or None
     if not trust or not is_trusted(t):
         net_future = None
         pool = ThreadPoolExecutor(1) if net_lookup else None
@@ -207,15 +264,15 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             final = parse(page.url)
             if final.registrable != t.registrable:
                 # Judge where the visitor actually lands.
-                signals += url_signals(final, trust=trust)
+                bait = _bait_redirect(t, final, signals)
+                landed = url_signals(final, trust=trust)
+                if bait:
+                    # Kits send scanners to a well-known site: landing there does not clear a bait link.
+                    landed = [x for x in landed if x.code != 'trusted_domain']
+                signals += landed + bait
                 t = final
             if page.html:
-                found = page_signals(t, page)
-                if brand_owned(t):
-                    # Core rule: a brand's own login or card page asking for a login or a card is the brand.
-                    found = [x for x in found if x.code not in OWN_PAGE_EXEMPT]
-                signals += found
-                signals += kits.kit_signals(page.html, page.url)
+                signals += _content_signals(t, page)
                 checked.append('content')
         visual_pool = ThreadPoolExecutor(1) if visual_lookup is not None and page is not None and page.html else None
         visual_future = visual_pool.submit(_safe_visual, visual_lookup, page) if visual_pool and visual_lookup and page else None
@@ -227,11 +284,25 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             info = net_future.result()
             pool.shutdown(wait=False)
             if t.registrable != first.registrable:
+                signals += network_signals(info, t=first)  # a days-old certificate on the link itself still counts
                 info = _safe_net(net_lookup, t)  # judge the landing site's infrastructure
             signals += network_signals(info, t=t)
         if visual_pool is not None and visual_future is not None:
             signals += visual_signals(t, visual_future.result())
             visual_pool.shutdown(wait=False)
+        if browser_lookup is not None and page is not None and not (trust and is_trusted(t)) and \
+                squash(sum(s.weight for s in _dedupe(signals))) < live.SETTLED:
+            seen = _safe_browser(browser_lookup, first.url)  # the link itself: a phone may be sent elsewhere
+            if seen is not None:
+                before = t.registrable
+                t, page, found = _browser_signals(first, t, page, seen, trust)
+                signals += found
+                checked.append('browser')
+                if 'content' not in checked and page.html:
+                    checked.append('content')
+                if t.registrable != before:
+                    created = rdap(t.registrable)
+                    signals += domain_signals(t, created)
         out = _dedupe(apply_learned(signals) if learned else signals)
         trained = learned_model.load() if model else None
         if trained is not None:

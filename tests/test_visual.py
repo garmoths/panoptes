@@ -9,8 +9,8 @@ from app import cli
 from modules.dataset import collect
 from modules.dataset import visual as dataset_visual
 from modules.dataset.store import Sample, Store
+from modules.engine import browser, visual
 from modules.engine import score as engine
-from modules.engine import visual
 from modules.engine.page_signals import Page
 from modules.engine.signals import parse
 
@@ -170,15 +170,6 @@ def test_stub_fetchers_never_fetch_images_and_failures_are_silent(monkeypatch):
     assert 'visual_brand' not in {s.code for s in signals}
 
 
-def test_live_screenshots_are_opt_in(monkeypatch):
-    shots = []
-    monkeypatch.setattr(visual, 'page_icons', lambda page: [])
-    monkeypatch.setattr(visual, 'screenshot', lambda url: shots.append(url) or png(login_page()))
-    assert visual.live_visual(Page('https://kit.top/', 200, '')).shot is None and shots == []
-    monkeypatch.setenv('VISUAL_SCREENSHOTS', 'true')
-    assert visual.live_visual(Page('https://kit.top/', 200, '')).shot is not None and shots == ['https://kit.top/']
-
-
 # ── references and dataset ───────────────────────────────────────────
 
 def test_ambiguous_references_are_pruned():
@@ -269,7 +260,7 @@ def test_screenshot_passes_the_renderer_a_valid_identity(monkeypatch):
         from pathlib import Path
         Path(kw['env']['CRAWLER_DATA_DIR'], token + '.png').write_bytes(png(login_page()))
         return SimpleNamespace(returncode=0, stdout=json.dumps({'screenshot': token + '.png'}))
-    monkeypatch.setattr(visual.subprocess, 'run', fake_run)
+    monkeypatch.setattr(browser.subprocess, 'run', fake_run)
     data = visual.screenshot('https://kit.top/', 'mobile_tr')
     assert data and seen['token'].isalnum() and len(seen['token']) == 32
 
@@ -409,7 +400,7 @@ def test_only_brand_reference_shots_of_official_domains_skip_robots(monkeypatch)
     def fake_run(argv, **kw):
         seen.append(argv[-1])
         return SimpleNamespace(returncode=0, stdout='{}')
-    monkeypatch.setattr(visual.subprocess, 'run', fake_run)
+    monkeypatch.setattr(browser.subprocess, 'run', fake_run)
     visual.screenshot('https://kit.top/')
     visual.screenshot('https://www.netflix.com/login', brand_ref=True)
     assert seen == ['', 'brand_ref']

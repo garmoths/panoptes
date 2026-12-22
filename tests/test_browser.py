@@ -1,0 +1,124 @@
+"""The guarded browser on a live check (modules/engine/browser.py) and the signals that came with it."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from modules.engine import browser
+from modules.engine import score as engine
+from modules.engine.browser import Rendered, screen_signals
+from modules.engine.page_signals import Page, investment_signals
+from modules.engine.signals import parse
+from modules.engine.url_signals import url_signals
+
+NOW = datetime.now(UTC)
+SHELL = '<title>App</title><div id="root"></div><script src="/a.js"></script>'
+KIT = '<title>Garanti BBVA Giriş</title><form><input type="password" name="sifre"></form>'
+
+
+def run(url, page, seen, *, age=4000, **kw):
+    lookup = seen if callable(seen) else (lambda _u: seen)
+    _, signals, _, checked = engine.collect_url(url, fetch=lambda _u: page, rdap=lambda _d: NOW - timedelta(days=age), browser=lookup, **kw)
+    return {s.code for s in signals}, engine.squash(sum(s.weight for s in signals)), checked
+
+
+def test_script_built_kit_is_judged_on_what_it_draws():
+    url = 'https://panel-ekran.com/'
+    blind, before, _ = run(url, Page(url, 200, SHELL), None)
+    codes, after, checked = run(url, Page(url, 200, SHELL), Rendered(url, KIT))
+    assert before < 30 and 'brand_login_offsite' not in blind
+    assert after >= 60 and 'brand_login_offsite' in codes and 'browser' in checked
+
+
+def test_page_drawn_as_an_image_is_read_from_the_screen():
+    url = 'https://panel-ekran.com/'
+    codes, risk, _ = run(url, Page(url, 200, SHELL), Rendered(url, '<img src="a.png">', text='Garanti BBVA\nGiriş yap\nŞifre'))
+    assert 'brand_on_screen' in codes and risk >= 30
+
+
+@pytest.mark.parametrize('text', [
+    'Garanti BBVA ile ödeme noktaları',                              # a brand, nothing asked
+    'Giriş yap Şifre',                                               # a login, no brand
+    'Garanti BBVA Akbank Yapı Kredi Ziraat Bankası Netflix giriş yap',   # a partner wall
+])
+def test_ordinary_screens_are_not_flagged(text):
+    assert screen_signals(parse('https://dukkan.com/'), None, text) == []
+
+
+def test_brand_own_screen_is_never_flagged():
+    assert screen_signals(parse('https://www.garantibbva.com.tr/'), None, 'Garanti BBVA giriş yap şifre') == []
+
+
+def test_browser_is_skipped_when_the_verdict_is_settled_or_the_site_is_trusted():
+    def boom(_url):
+        raise AssertionError('opened')
+    kit = 'https://garanti-giris.top/'
+    assert run(kit, Page(kit, 200, KIT), boom, age=3)[1] >= 60
+    own = 'https://www.garantibbva.com.tr/'
+    assert 'browser' not in run(own, Page(own, 200, KIT), boom)[2]
+
+
+def test_a_failing_or_stubbed_browser_never_breaks_the_check(monkeypatch):
+    url = 'https://panel-ekran.com/'
+    def boom(_url):
+        raise RuntimeError('crashed')
+    assert 'browser' not in run(url, Page(url, 200, SHELL), boom)[2]
+    monkeypatch.setattr(engine.live, 'live_browser', lambda _u: (_ for _ in ()).throw(AssertionError('network')))
+    engine.collect_url(url, fetch=lambda _u: Page(url, 200, SHELL), rdap=lambda _d: None)
+
+
+def test_script_redirect_to_a_trusted_site_is_no_praise():
+    url = 'https://panel-ekran.com/login'
+    codes, _, _ = run(url, Page(url, 200, SHELL), Rendered('https://www.google.com/', '<title>Google</title>'))
+    assert 'trusted_domain' not in codes and 'bait_redirect' in codes
+
+
+def test_live_browser_can_be_switched_off(monkeypatch):
+    opened = []
+    monkeypatch.setattr(browser, 'render', lambda url, **kw: opened.append(url) or Rendered(url, '<p>x</p>'))
+    monkeypatch.setenv('VISUAL_SCREENSHOTS', 'false')
+    assert browser.live_browser('https://kit.top/') is None and opened == []
+    monkeypatch.setenv('VISUAL_SCREENSHOTS', 'true')
+    assert browser.live_browser('https://kit.top/').html == '<p>x</p>' and opened == ['https://kit.top/']
+
+
+BAIT = 'https://app-service-check-rinnovi.ornek.art/Mylogin/45cc037b5fc46a93c1'
+
+
+def test_login_link_that_lands_on_an_unrelated_home_page():
+    codes, risk, _ = run(BAIT, Page('https://ornek-finearts.com/', 200, '<title>Galeri</title><p>' + 'resim ' * 200), None)
+    assert {'service_subdomain', 'token_path', 'bait_redirect'} <= codes and risk >= 60
+
+
+def test_landing_on_a_trusted_home_page_does_not_clear_a_bait_link():
+    codes, risk, _ = run(BAIT, Page('https://www.google.com/', 200, '<title>Google</title>'), None)
+    assert 'trusted_domain' not in codes and risk >= 30
+
+
+@pytest.mark.parametrize(('url', 'final'), [
+    ('https://eski-ad.com/', 'https://yeni-ad.com/'),                   # a moved site
+    ('https://eski-ad.com/login', 'https://yeni-ad.com/login'),         # a moved login page
+    ('https://eski-ad.com/hakkimizda', 'https://yeni-ad.com/'),         # nothing login-like
+])
+def test_ordinary_moves_are_not_bait(url, final):
+    assert 'bait_redirect' not in run(url, Page(final, 200, '<p>' + 'x ' * 400), None)[0]
+
+
+def test_service_words_need_a_subdomain_and_a_pair():
+    def codes(url):
+        return {s.code for s in url_signals(parse(url))}
+    assert 'service_subdomain' not in codes('https://support.ornek.com/')
+    assert 'service_subdomain' not in codes('https://online-check.com/')
+    assert 'service_subdomain' in codes('https://verify-account.ornek.com/')
+
+
+def test_young_investment_site_is_suspicious():
+    url = 'http://theaccessstockvest.example.com/'.replace('.example', '')
+    assert run(url, Page(url, 200, '<p>x</p>'), None, age=330)[1] >= 30
+    assert 'young_finance' not in run(url, Page(url, 200, ''), None, age=900)[0]
+    assert 'young_finance' not in run('https://stockholm-gezi.com/', None, None, age=300)[0]
+
+
+def test_investment_promises_need_two_kinds_and_an_asset():
+    assert investment_signals('Crypto trading: guaranteed profit, choose an investment plan')
+    assert not investment_signals('Yatırım planı ve günlük kazanç üzerine bir yazı')
+    assert not investment_signals('Bitcoin fiyatı bugün yükseldi')

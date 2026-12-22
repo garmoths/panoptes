@@ -19,6 +19,13 @@ THIRD_PARTY = re.compile(r'(sign ?in|log ?in|continue|sign ?up|register|giris ya
 LOGIN_TITLE = re.compile(r'(log ?in|sign ?in|giris|oturum|verify|verification|dogrula|access (your )?(account|document)|account|hesab|webmail|secure)', re.I)
 CRYPTO_DRAIN = re.compile(r'(seed phrase|recovery phrase|secret phrase|mnemonic|12.word|24.word|private key|connect (your )?wallet|wallet ?connect|claim (your )?airdrop|validate wallet)', re.I)
 DOC_LURE = re.compile(r'(shared (a )?(file|document)|view (the )?document|access document|secure document|document is ready|invoice (attached|available)|download (the )?file|onedrive|sharepoint)', re.I)
+#: What fake investment sites promise. Two different kinds of promise plus an asset name are needed.
+INVEST_ASSET = re.compile(r'\b(crypto\w*|bitcoin|btc|forex|stocks?|shares|kripto\w*|borsa|hisse)\b')
+INVEST_PROMISES = tuple(re.compile(p) for p in (
+    r'guaranteed (profit|return|income)|daily (profit|return|roi|interest)|\d+(\.\d+)?\s?% (daily|weekly|hourly|roi|profit|return)|garantili (kazanc|getiri)|gunluk (kazanc|getiri|kar)\b|risk.?free',
+    r'(investment|trading|mining) (plan|package)s?\b|yatirim (plan|paket)\w*|min(imum)?\.? deposit|(starter|gold|premium|vip) plan\b',
+    r'(instant|fast|quick) withdraw\w*|withdraw(al)? (your )?(funds|profit|earnings)|(total|last|latest) (deposit|withdraw\w*)|start (investing|earning|trading) (now|today)',
+    r'(active|happy|registered) (investors|traders|users)|copy trad\w+|account manager|referral (bonus|commission|program)'))
 JS_REDIRECT = re.compile(r'(window\.)?location(\.href)?\s*=|location\.replace\(|http-equiv=["\']?refresh', re.I)
 OBFUSCATION = re.compile(r'eval\s*\(\s*(?:atob|unescape|decodeURIComponent|String\.fromCharCode)|document\.write\s*\(\s*(?:atob|unescape)', re.I)
 
@@ -73,6 +80,14 @@ def _inputs(soup: Tag) -> list[str]:
             continue
         out.append(' '.join(str(_attr(i, a)) for a in ('type', 'name', 'id', 'placeholder', 'autocomplete', 'aria-label')))
     return out
+
+
+def investment_signals(text: str) -> list[Signal]:
+    """Fake investment platforms ask for no brand or password at first; their promises give them away."""
+    folded = fold(text)
+    if INVEST_ASSET.search(folded) and sum(bool(p.search(folded)) for p in INVEST_PROMISES) >= 2:
+        return [Signal('investment_lure', 25, 'Sayfa yatırım vaadi kalıpları kullanıyor (garantili/günlük kazanç, yatırım paketleri, anında çekim gibi).')]
+    return []
 
 
 def page_signals(t: Target, page: Page) -> list[Signal]:
@@ -149,6 +164,7 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
         s.append(Signal('brand_login_title', 15, f'Başlık bir {page.brands[0].name} giriş sayfası olduğunu söylüyor.'))
     if CRYPTO_DRAIN.search(text) and (asks_secrets or soup.find('textarea')):
         s.append(Signal('crypto_drain', 30, 'Sayfa cüzdan kurtarma kelimeleri ya da cüzdan bağlantısı istiyor.'))
+    s += investment_signals(f'{title} {text}')
     if DOC_LURE.search(fold(f'{title} {text[:2000]}')):
         s.append(Signal('document_lure', 14, 'Sayfa "sizinle bir belge paylaşıldı" senaryosu kullanıyor.'))
     if len(raw) < 6000 and len(text) < 300 and JS_REDIRECT.search(raw):

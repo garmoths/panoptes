@@ -13,18 +13,13 @@ Catches pages that carry no brand name in text or URL, only the brand's look.
   brands are never used (a blank icon is no evidence).
 
 The page's own icons are cheap to fetch and checked on every live scan; a screenshot needs a
-headless browser, so live scans take one only with ``VISUAL_SCREENSHOTS=true``. The dataset
-always has screenshots.
+headless browser, so live scans take one only for links the other signals leave undecided
+(``browser.py``; ``VISUAL_SCREENSHOTS=false`` turns it off). The dataset always has screenshots.
 """
 import io
 import json
 import logging
-import os
 import re
-import subprocess
-import sys
-import tempfile
-import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -202,27 +197,14 @@ def page_icons(page: Page, fetch: Callable[[str], bytes | None] | None = None) -
 def screenshot(url: str, profile: str = 'desktop', *, brand_ref: bool = False) -> bytes | None:
     """A viewport PNG through the guarded render subprocess (no forms, downloads or websockets).
     ``brand_ref`` lets a brand's own login page be shot despite robots.txt (see render.ignores_robots)."""
-    token = uuid.uuid4().hex   # the renderer accepts only a 32-character alphanumeric identity
-    with tempfile.TemporaryDirectory(prefix='panoptes-shot-') as tmp:
-        try:
-            process = subprocess.run([sys.executable, '-m', 'app.discovery.render', url, token, '[]', profile,
-                                      'brand_ref' if brand_ref else ''],
-                                     capture_output=True, text=True, timeout=90 if brand_ref else 45,
-                                     env={**os.environ, 'CRAWLER_DATA_DIR': tmp})
-            result = json.loads(process.stdout or '{}') if process.returncode == 0 else {}
-        except (subprocess.TimeoutExpired, ValueError, OSError):
-            return None
-        path = Path(tmp) / f'{token}.png'
-        return path.read_bytes() if result.get('screenshot') and path.exists() else None
+    from .browser import render
+    seen = render(url, profile, mode='brand_ref' if brand_ref else '', timeout=90 if brand_ref else 45)
+    return seen.shot if seen else None
 
 
 def live_visual(page: Page) -> VisualInfo:
-    from app.config import get_settings
-    info = VisualInfo(icons=page_icons(page))
-    if get_settings().visual_screenshots:
-        shot = screenshot(page.url)
-        info.shot = hash_image(shot, colours=True) if shot else None
-    return info
+    """The page's own icons; the screenshot is matched later, when the browser opened the page (browser.py)."""
+    return VisualInfo(icons=page_icons(page))
 
 
 # ── references and matching ──────────────────────────────────────────

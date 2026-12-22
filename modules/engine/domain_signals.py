@@ -13,6 +13,7 @@ from app.config import DATA_DIR
 from app.outbound import UnsafeTarget, safe_get
 
 from .signals import Signal, Target
+from .url_signals import FINANCE_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,8 @@ def domain_signals(t: Target, created: datetime | None) -> list[Signal]:
         return [Signal('new_domain', 35, f'Alan adı yalnızca {max(days, 0)} gün önce alınmış.')]
     if days < 180:
         return [Signal('young_domain', 15, f'Alan adı {days} günlük; yeni sayılır.')]
+    if days < 365 and FINANCE_NAME.search(t.label):
+        return [Signal('young_finance', 14, f'Yatırım çağrıştıran bir ad ama alan adı yalnızca {days} günlük.')]
     if days > 3 * 365:
         # Weak: many phishing pages live on compromised old sites.
         return [Signal('old_domain', -4, f'Alan adı {days // 365} yıldır kayıtlı.')]

@@ -16,6 +16,14 @@ SHORTENERS = frozenset('bit.ly tinyurl.com t.co goo.gl is.gd cutt.ly rb.gy short
 LURE_WORDS = ('login', 'signin', 'sign-in', 'verify', 'verification', 'secure', 'account', 'update', 'confirm', 'unlock',
               'suspend', 'billing', 'wallet', 'recover', 'support', 'auth', 'session', 'webscr', 'giris', 'dogrula',
               'guncelle', 'odeme', 'sifre', 'hesap', 'onay', 'iade', 'kargo', 'teslimat', 'ceza', 'borc', 'aidat')
+#: Words an attacker strings together in a subdomain of a hijacked or throwaway site: app-service-check-rinnovi.example.art
+SERVICE_WORDS = frozenset('app service services check rinnovi rinnovo rinnova renew renewal verify verifica verification support secure '
+                          'security update aggiorna login signin account accounts billing konto kunden client clients portal validate '
+                          'confirm conferma auth online help alert notice giris dogrula guncelle hesap odeme destek musteri'.split())
+#: /Mylogin/45cc037b5fc46a93c: a login path carrying a per-victim token.
+TOKEN_PATH = re.compile(r'/[a-z_-]*(?:login|signin|verify|account|auth|secure|giris)[a-z_-]*/[0-9a-f]{16,}(?:[/.?]|$)', re.I)
+#: Names that promise an investment; only counts for a domain under a year old (domain_signals).
+FINANCE_NAME = re.compile(r'invest|(?<!live)(?<!wood)stock(?!holm|ing|ist)|forex|crypto|kripto|yatirim|borsa|trading|trader|broker|vest$')
 HOMOGLYPHS = str.maketrans({'0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's'})
 
 
@@ -136,6 +144,10 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
     lures = [] if own else [w for w in LURE_WORDS if w in t.host or w in t.path]
     if lures:
         s.append(Signal('lure_words', min(16, 6 * len(lures)), f'Adreste oltalama kelimeleri var: {", ".join(lures[:4])}.'))
+    if not own and any(len(SERVICE_WORDS.intersection(part.split('-'))) >= 2 for part in t.subdomain.split('.')):
+        s.append(Signal('service_subdomain', 14, 'Alt alan adı, resmî bir servis izlenimi veren kelimelerin dizilmesiyle oluşturulmuş.'))
+    if not own and TOKEN_PATH.search(t.path):
+        s.append(Signal('token_path', 10, 'Adres, giriş sayfası yolunda kişiye özel bir kod taşıyor.'))
     if any(p in t.path for p in ('/.well-known/', '/wp-content/', '/wp-includes/', '/wp-admin/', '/cgi-bin/')) and \
             any(w in t.path for w in ('login', 'signin', 'verify', 'account', 'secure', 'update', 'auth', '.html', '.php')):
         s.append(Signal('hidden_path', 20, 'Sayfa, ele geçirilmiş sitelerde kullanılan gizli bir dizinde duruyor.'))

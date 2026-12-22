@@ -93,7 +93,8 @@ class Settings(BaseSettings):
     # Retention: HTML + screenshots of the dataset stay under this many MB; oldest samples go first.
     dataset_max_mb: int = Field(5000, ge=50)
     dataset_update_readme: bool = False
-    visual_screenshots: bool = False
+    # Open undecided links in the guarded browser during a live check (needs Chromium; skipped without it).
+    visual_screenshots: bool = True
 
     @field_validator('*', mode='before')
     @classmethod
