@@ -54,8 +54,8 @@ const HEADLINE = {
 }
 
 export function toVerdict(d) {
-  // Same rule as the web page: unreachable and nothing found is "unknown", not "safe".
-  const level = d.level === 'safe' && d.reachable === false && d.signals.every(s => s.weight <= 0) ? 'unknown' : d.level
+  // Same rule as the web page: a page we could not see is "unknown", never "safe".
+  const level = d.level === 'safe' && d.reachable === false ? 'unknown' : d.level
   const reasons = d.signals.filter(s => s.weight > 0).map(s => s.reason).slice(0, 4)
   if (d.listed_in.length) reasons.unshift(`Oltalama listelerinde kayıtlı: ${d.listed_in.join(', ')}`)
   return { level, risk: d.risk, headline: HEADLINE[level], reasons }

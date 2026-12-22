@@ -239,7 +239,9 @@ export default function App() {
                 )}
                 {result.kind === 'email' && <SenderCheck verdict={result} />}
                 {result.reasons.length === 0 && result.reassurances.length > 0 && <ul className="good">{result.reassurances.map(r => <li key={r}>{r}</li>)}</ul>}
-                {result.level === 'unknown' && <p className="summary">Sayfaya ulaşılamadı ve adreste belirgin bir işaret yok.</p>}
+                {result.level === 'unknown' && <p className="summary">{result.blocked
+                  ? 'Site bot korumasıyla bizi içeri almadı, sayfanın içini göremedik. Sayfa sende açıksa ekran görüntüsünü buraya bırak, onu inceleyelim.'
+                  : 'Sayfaya ulaşılamadı ve adreste belirgin bir işaret yok.'}</p>}
                 <p className="advice">
                   {result.level === 'safe'
                     ? 'Yine de emin değilsen kurumu resmî uygulamasından ya da bilinen numarasından doğrula.'

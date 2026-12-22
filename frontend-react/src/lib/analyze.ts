@@ -37,13 +37,15 @@ export interface Verdict {
   /** The judged address, as written; '' when the message has no link. */
   url: string
   reachable: boolean | null
+  /** A bot wall kept us out: the page was not seen. */
+  blocked: boolean
   /** Only for an e-mail with a From header. */
   sender: Sender | null
 }
 
 export interface CheckResponse {
   kind: InputKind; risk: number; level: Exclude<Level, 'unknown'>; signals: Signal[]
-  listed_in: string[]; target: string; url?: string; sender?: Sender | null; reachable: boolean | null; title: string; checked: Group[]
+  listed_in: string[]; target: string; url?: string; sender?: Sender | null; reachable: boolean | null; blocked?: boolean; title: string; checked: Group[]
 }
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api/v2'
@@ -66,13 +68,13 @@ const HEADLINES: Record<Level, string> = {
 }
 
 export function toVerdict(d: CheckResponse): Verdict {
-  // A link we could not open and that raised nothing is "unknown", not "safe".
-  const level: Level = d.level === 'safe' && d.reachable === false && d.signals.every(s => s.weight <= 0) ? 'unknown' : d.level
+  // A page we could not see is "unknown", never "safe".
+  const level: Level = d.level === 'safe' && d.reachable === false ? 'unknown' : d.level
   return {
     kind: d.kind, level, risk: d.risk, headline: HEADLINES[level],
     reasons: d.signals.filter(s => s.weight > 0).map(s => s.reason).slice(0, 6),
     reassurances: d.signals.filter(s => s.weight < 0).map(s => s.reason),
-    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, url: d.url ?? '', sender: d.sender ?? null, reachable: d.reachable,
+    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, url: d.url ?? '', sender: d.sender ?? null, reachable: d.reachable, blocked: d.blocked ?? false,
   }
 }
 

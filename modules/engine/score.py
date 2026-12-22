@@ -32,6 +32,7 @@ from .source_match import source_signals
 from .text_signals import text_signals
 from .url_signals import SHORTENERS, brand_owned, is_trusted, url_signals
 from .visual import VisualInfo, hash_image, live_visual, visual_signals
+from .walls import is_blocked, wall_signals
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,8 @@ class Result:
     signals: list[dict] = field(default_factory=list)
     listed_in: list[str] = field(default_factory=list)
     target: str = ''
-    reachable: bool | None = None
+    reachable: bool | None = None  # False: we did not see the page (dead, or blocked)
+    blocked: bool = False          # a bot wall or an access block stood in front of it
     title: str = ''
     checked: list[str] = field(default_factory=list)  # engine groups that actually ran
     url: str = ''                  # the address that was judged, as it was written
@@ -227,7 +229,9 @@ def _browser_signals(first: Target, t: Target, page: Page, seen: live.Rendered, 
             # The script sent us to a well-known site; that is no praise for the link that did it.
             return t, page, [x for x in s if x.weight > 0]
         t = final
-    drawn = Page(seen.url or page.url, page.status, seen.html)
+    drawn = Page(seen.url or page.url, 200, seen.html)   # the renderer returns successful pages only
+    if is_blocked(drawn):
+        return t, page, s + wall_signals(drawn)
     if seen.html:
         s += _content_signals(t, drawn)
         page = drawn
@@ -291,6 +295,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             net_future = pool.submit(_safe_net, net_lookup, t)
         first = t
         page, mobile = _fetch_views(t.url, fetch, mobile_fetcher)
+        signals += wall_signals(page, mobile)
         cloaked = cloaking.compare(page, mobile)
         if cloaked is not None:
             # Judge what the victim sees.
@@ -304,7 +309,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 # Judge where the visitor actually lands.
                 signals += _landing(t, final, signals, trust)
                 t = final
-            if page.html:
+            if page.html and not is_blocked(page):   # a wall's words say nothing about the site behind it
                 signals += _content_signals(t, page)
                 checked.append('content')
         visual_pool = ThreadPoolExecutor(1) if visual_lookup is not None and page is not None and page.html else None
@@ -331,7 +336,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
                 t, page, found = _browser_signals(first, t, page, seen, trust)
                 signals += found
                 checked.append('browser')
-                if 'content' not in checked and page.html:
+                if 'content' not in checked and page.html and not is_blocked(page):
                     checked.append('content')
                 if t.registrable != before:
                     created = rdap(t.registrable)
@@ -351,8 +356,10 @@ def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     hits = feeds.listed_in(url) if use_lists else []
     if hits:
         risk = max(risk, min(99, 85 + 5 * len(hits)))
+    blocked = is_blocked(page)
     return Result('url', risk, level_for(risk), [asdict(s) for s in signals], hits, t.host,
-                  None if is_trusted(t) else page is not None, page.title if page else '', checked, url)
+                  None if is_trusted(t) else page is not None and not blocked, blocked and not is_trusted(t),
+                  page.title if page and not blocked else '', checked, url)
 
 
 def analyze_text(text: str, kind: str, **kw) -> Result:
@@ -381,4 +388,4 @@ def analyze_text(text: str, kind: str, **kw) -> Result:
         risk = max(risk, best.risk)
     checked = sorted({'content', 'brand', *(best.checked if best else [])})
     return Result(kind, risk, level_for(risk), signals, listed, best.target if best else '', best.reachable if best else None,
-                  best.title if best else '', checked, best.url if best else '', mail.summary() if mail else None)
+                  best.blocked if best else False, best.title if best else '', checked, best.url if best else '', mail.summary() if mail else None)

@@ -80,14 +80,16 @@ def defang(text: str) -> str:
 
 def reply_for(result: Result) -> str:
     positive = [s for s in result.signals if s['weight'] > 0]
-    # Same rule as the web page: unreachable and nothing found is "unknown", not "safe".
-    level = 'unknown' if result.level == 'safe' and result.reachable is False and not positive else result.level
+    # Same rule as the web page: a page we could not see is "unknown", never "safe".
+    level = 'unknown' if result.level == 'safe' and result.reachable is False else result.level
     reasons = [s['reason'] for s in positive[:3]]
     if result.listed_in:
         reasons = [f'Oltalama listelerinde kayıtlı: {", ".join(result.listed_in)}.', *reasons][:3]
     lines = [HEADLINE[level], f'Risk: {result.risk}/100']
     if result.target:
         lines.append(f'Adres: {result.target}')
+    if result.blocked and level == 'unknown':
+        lines.append('Site bot korumasıyla bizi içeri almadı. Sayfa sende açıksa ekran görüntüsünü gönder.')
     if reasons:
         lines += ['', *(f'• {r}' for r in reasons)]
     return defang('\n'.join([*lines, '', ADVICE[level]]))

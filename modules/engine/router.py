@@ -44,7 +44,8 @@ class CheckResponse(BaseModel):
     target: str = Field(description='Host that was judged, after redirects')
     url: str = Field(default='', description='The judged address as written in the input; for a message, its riskiest link')
     sender: SenderOut | None = Field(default=None, description='Only for an e-mail with a From header')
-    reachable: bool | None = None
+    reachable: bool | None = Field(default=None, description='False: the page was not seen, so a low score is not a clean bill')
+    blocked: bool = Field(default=False, description='A bot wall or access block stood in front of the page; it is never bypassed')
     title: str = ''
     checked: list[str] = Field(description='Engine groups that ran (a group missing here was not evaluated)')
 
