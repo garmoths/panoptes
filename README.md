@@ -72,7 +72,7 @@ Measured with `python -m app.cli dataset-eval` on 444 reachable pages of the dat
 
 | Threshold | Detection | False positives |
 |---|---|---|
-| "suspicious" or worse (risk ≥ 30) | **98%** | 1.1% |
+| "suspicious" or worse (risk ≥ 30) | **97%** | 1.1% |
 | "dangerous" (risk ≥ 60) | 91% | 1.1% |
 
 Held-out half: 121 phishing / 94 legitimate pages.
