@@ -33,6 +33,10 @@ SETTLED = 60
 #: A browser costs hundreds of MB of memory: a burst of checks skips it instead of piling up.
 _slots = threading.BoundedSemaphore(2)
 SLOT_WAIT = 5
+#: A login screen is short; a long article that mentions a brand and a password is not one.
+MAX_SCREEN_WORDS = 100
+#: Endings only verified institutions get; e-Nabız naming e-Devlet on its login screen is not an imitation.
+RESTRICTED = ('.gov.tr', '.edu.tr', '.bel.tr', '.pol.tr', '.tsk.tr', '.k12.tr', '.gov', '.mil', '.edu')
 
 #: Words that ask the visitor for something secret, as they appear on screen.
 ASKS = re.compile(r'\b(password|passcode|sifre\w*|parola\w*|t\.?c\.? kimlik|kart numara\w*|card number|cvv|cvc|sign ?in|log ?in'
@@ -82,7 +86,7 @@ def live_browser(url: str) -> Rendered | None:
     if not get_settings().visual_screenshots or not _slots.acquire(timeout=SLOT_WAIT):
         return None
     try:
-        seen = render(url, timeout=30)
+        seen = render(url, timeout=20)
         if seen is not None:
             seen.text = _words(seen.shot)
         return seen
@@ -93,7 +97,7 @@ def live_browser(url: str) -> Rendered | None:
 def screen_signals(t: Target, page: Page | None, text: str) -> list[Signal]:
     """A brand and a request for secrets visible on screen but absent from the page's own brand names."""
     seen = fold(text)
-    if not ASKS.search(seen):
+    if t.host.endswith(RESTRICTED) or len(seen.split()) > MAX_SCREEN_WORDS or not ASKS.search(seen):
         return []
     brands = brands_in(THIRD_PARTY.sub(' ', seen), strict=True)
     if any(t.registrable in b.domains for b in brands):
@@ -101,4 +105,4 @@ def screen_signals(t: Target, page: Page | None, text: str) -> list[Signal]:
     # A wall of partner or "sign in with" logos names many brands; a copy of a login page names one.
     if not brands or len(brands) > 2 or (page is not None and page.brands):
         return []
-    return [Signal('brand_on_screen', 35, f'Ekranda {brands[0].name} adıyla bilgi isteniyor ama site {brands[0].name} kurumuna ait değil.')]
+    return [Signal('brand_on_screen', 20, f'Ekranda {brands[0].name} adıyla bilgi isteniyor ama site {brands[0].name} kurumuna ait değil.')]

@@ -9,12 +9,13 @@ request still goes through the SSRF-safe client, sent with the profile's own hea
 import contextlib
 import json
 import sys
+import time
 from pathlib import Path
 
 from app.config import DATA_DIR, get_settings
 from app.discovery.analysis import canonical_url
 from app.discovery.transport import UA, robots_allows
-from app.outbound import safe_request
+from app.outbound import safe_get, safe_request
 
 
 def detected_chromium() -> str:
@@ -69,6 +70,14 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
         context.add_init_script("Object.defineProperty(window, 'RTCPeerConnection', {value: undefined}); Object.defineProperty(window, 'WebTransport', {value: undefined}); HTMLFormElement.prototype.submit = function(){}; HTMLFormElement.prototype.requestSubmit = function(){}; document.addEventListener('submit', e => e.preventDefault(), true);")
         count = 0
         total = 0
+        # Heavy pages: stop loading more after a while and judge what has arrived, instead of losing the page.
+        deadline = time.monotonic() + (60 if skip_robots else 10)
+        robots_files = {}
+        def robots_get(address, **kw):
+            # One robots.txt per site and capture, not one per image and script.
+            if address not in robots_files:
+                robots_files[address] = safe_get(address, **kw)
+            return robots_files[address]
         def guard(route):
             nonlocal count, total
             count += 1
@@ -77,11 +86,11 @@ def capture(url, token, exclusions, profile='desktop', mode=''):
                 _, host, _ = canonical_url(request.url)
                 if url.startswith('https:') and request.url.startswith('http:'):
                     return route.abort()
-                if count > max_requests or total > max_total or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
+                if time.monotonic() > deadline or count > max_requests or total > max_total or request.method not in ('GET', 'HEAD') or any(host == h or host.endswith('.' + h) for h in exclusions):
                     return route.abort()
                 if request.resource_type in ('media', 'websocket', 'font'):
                     return route.abort()
-                if not skip_robots and not robots_allows(request.url):
+                if not skip_robots and not robots_allows(request.url, robots_get):
                     return route.abort()
                 response = safe_request(request.method, request.url, timeout=item_timeout, max_bytes=max_item,
                                         allow_redirects=False, headers=request_headers)

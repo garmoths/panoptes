@@ -15,7 +15,7 @@ SECRET = re.compile(r'pass|sifre|parola|\btc\b|tckn|kimlik|\bssn\b|otp|sms.?kod|
 CARD = re.compile(r'card|kart|cvv|cvc|ccv|expir|son.?kullanma|skt|iban', re.I)
 TELEGRAM_EXFIL = re.compile(r'api\.telegram\.org/bot|discord(?:app)?\.com/api/webhooks', re.I)
 # "Sign in with Google", "Download on the App Store": brand names that legitimate sites show.
-THIRD_PARTY = re.compile(r'(sign ?in|log ?in|continue|sign ?up|register|giris yap|devam et|kayit ol|baglan)\s+(with|using|ile)\s+\w+|\w+\s+ile\s+(giris|devam|baglan)|app ?store|google ?play|get it on|download on|powered by \w+|(share|paylas)\w*\s+\w+', re.I)
+THIRD_PARTY = re.compile(r'(sign(?:ed)? ?in|log(?:ged)? ?in|continue|sign(?:ed)? ?up|register(?:ed)?|giris yap|devam et|kayit ol|baglan)\s+(with|using|ile)\s+\w+|\w+\s+ile\s+(giris|devam|baglan)|app ?store|google ?play|get it on|download on|powered by \w+|(share|paylas)\w*\s+\w+', re.I)
 LOGIN_TITLE = re.compile(r'(log ?in|sign ?in|giris|oturum|verify|verification|dogrula|access (your )?(account|document)|account|hesab|webmail|secure)', re.I)
 CRYPTO_DRAIN = re.compile(r'(seed phrase|recovery phrase|secret phrase|mnemonic|12.word|24.word|private key|connect (your )?wallet|wallet ?connect|claim (your )?airdrop|validate wallet)', re.I)
 DOC_LURE = re.compile(r'(shared (a )?(file|document)|view (the )?document|access document|secure document|document is ready|invoice (attached|available)|download (the )?file|onedrive|sharepoint)', re.I)

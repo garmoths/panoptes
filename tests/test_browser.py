@@ -32,13 +32,15 @@ def test_script_built_kit_is_judged_on_what_it_draws():
 def test_page_drawn_as_an_image_is_read_from_the_screen():
     url = 'https://panel-ekran.com/'
     codes, risk, _ = run(url, Page(url, 200, SHELL), Rendered(url, '<img src="a.png">', text='Garanti BBVA\nGiriş yap\nŞifre'))
-    assert 'brand_on_screen' in codes and risk >= 30
+    assert 'brand_on_screen' in codes and 30 <= risk < 60, 'words read by OCR alone never say dangerous'
 
 
 @pytest.mark.parametrize('text', [
     'Garanti BBVA ile ödeme noktaları',                              # a brand, nothing asked
     'Giriş yap Şifre',                                               # a login, no brand
     'Garanti BBVA Akbank Yapı Kredi Ziraat Bankası Netflix giriş yap',   # a partner wall
+    "We're moving. Log in on the new domain with your password. Signed up with Google? Continue with Google here first",
+    'Garanti BBVA şifre ' + 'uzun bir haber metni ' * 40,
 ])
 def test_ordinary_screens_are_not_flagged(text):
     assert screen_signals(parse('https://dukkan.com/'), None, text) == []
@@ -46,6 +48,12 @@ def test_ordinary_screens_are_not_flagged(text):
 
 def test_brand_own_screen_is_never_flagged():
     assert screen_signals(parse('https://www.garantibbva.com.tr/'), None, 'Garanti BBVA giriş yap şifre') == []
+
+
+def test_institutions_may_name_each_other_on_screen():
+    text = 'e-Devlet Kapısı giriş yap şifre'
+    assert screen_signals(parse('https://enabiz.gov.tr/'), None, text) == []
+    assert screen_signals(parse('https://enabiz-gov.com/'), None, text)
 
 
 def test_browser_is_skipped_when_the_verdict_is_settled_or_the_site_is_trusted():
@@ -70,6 +78,13 @@ def test_script_redirect_to_a_trusted_site_is_no_praise():
     url = 'https://panel-ekran.com/login'
     codes, _, _ = run(url, Page(url, 200, SHELL), Rendered('https://www.google.com/', '<title>Google</title>'))
     assert 'trusted_domain' not in codes and 'bait_redirect' in codes
+
+
+def test_one_capture_reads_robots_once_per_site():
+    import inspect
+
+    from app.discovery import render
+    assert 'robots_allows(request.url, robots_get)' in inspect.getsource(render.capture)
 
 
 def test_live_browser_can_be_switched_off(monkeypatch):
