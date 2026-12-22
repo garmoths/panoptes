@@ -59,19 +59,23 @@ Signals also react to each other (`modules/engine/chain.py`): facts that describ
 
 Between checks the engine learns through events (`modules/engine/learning.py`). When an operator confirms a page, `threat.confirmed` goes through the durable outbox and the worker remembers hashes of its source code and the bot or server it sends data to, so the next copy is recognised under any address. Taking the confirmation back publishes `threat.withdrawn` and the page is forgotten. Only human decisions are published: the engine never learns from its own verdicts.
 
+### It trains itself
+
+Once a day (or with `python -m app.cli learn`) Panoptes retrains from the phishing lists and pages already on disk; nothing is downloaded for it. A model of what phishing addresses look like is fitted on the current lists, then *no model*, *the current model* and *the new model* compete, and the winner is used. A model that raises more false alarms than no model at all can never win, neither on the dataset nor on an exam of ordinary small sites (`modules/dataset/honest_pages.py`), so a bad one also removes itself. Labels only come from outside: verified lists, honest sites and reports an operator approved. `SELF_LEARNING=false` switches it off.
+
 The score comes first. A listing in a public feed (or a URL an operator confirmed through the discovery crawler) is shown separately as confirmation.
 
 ## Accuracy
 
 <!-- accuracy:start -->
-Measured with `python -m app.cli dataset-eval` on 447 reachable pages of the dataset on 2026-12-22. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
+Measured with `python -m app.cli dataset-eval` on 444 reachable pages of the dataset on 2026-12-22. **Feeds were switched off**, so this is the engine alone; numbers are on the held-out half, which training never sees.
 
 | Threshold | Detection | False positives |
 |---|---|---|
-| "suspicious" or worse (risk ≥ 30) | **95%** | 3.2% |
-| "dangerous" (risk ≥ 60) | 84% | 1.1% |
+| "suspicious" or worse (risk ≥ 30) | **98%** | 1.1% |
+| "dangerous" (risk ≥ 60) | 91% | 1.1% |
 
-Held-out half: 122 phishing / 94 legitimate pages.
+Held-out half: 121 phishing / 94 legitimate pages.
 <!-- accuracy:end -->
 
 ## API

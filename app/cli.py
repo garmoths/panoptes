@@ -6,6 +6,7 @@ create-admin     Create (or promote) an admin user and print a new API key once.
 dataset-collect  Snapshot new phishing and legitimate pages into data/dataset/.
 dataset-stats    Daily intake, sources, hard-negative share and evaluation history of the dataset.
 dataset-eval     Score the engine on the dataset (feeds off), record it, list misses.
+learn            Retrain Panoptes from the lists and samples on disk; the result is kept only if it is better.
 dataset-kits     Rebuild the phishing-kit fingerprint index the engine matches pages against.
 network-update   Download the offline IP-to-ASN table used by the hosting signal.
 dataset-network  Learn risky hosting networks; show certificate/DNS/hosting distributions.
@@ -58,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser('dataset-eval', help='score the engine on the dataset and record the result')
     dk = commands.add_parser('dataset-kits', help='rebuild the phishing-kit and source-code indexes (data/engine/kits.json, source_index.json)')
     dk.add_argument('--brand-sources', action='store_true', help='also rebuild the brand login pages shipped with the engine')
+    commands.add_parser('learn', help='retrain Panoptes now from the lists and samples on disk; keeps the result only if it is better')
     commands.add_parser('dataset-propose', help='fit new weights now and write a proposal if they beat the current ones')
     commands.add_parser('network-update', help='download the free offline IP-to-ASN table (iptoasn.com, ~9 MB)')
     commands.add_parser('telegram-bot', help='run the Telegram bot alone (./run.sh starts it by itself; needs TELEGRAM_BOT_TOKEN)')
@@ -95,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == 'dataset-eval':
         from modules.dataset import evaluate
         sys.stdout.write(json.dumps(evaluate.run(), indent=2, ensure_ascii=False) + '\n')
+    elif args.command == 'learn':
+        from modules.dataset import self_learning
+        sys.stdout.write(self_learning.describe(self_learning.run()) + '\n')
     elif args.command == 'dataset-kits':
         from modules.dataset import kits
         sys.stdout.write(json.dumps(kits.build_and_save(brand_sources=args.brand_sources), indent=2, ensure_ascii=False) + '\n')

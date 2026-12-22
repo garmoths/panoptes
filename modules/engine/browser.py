@@ -24,7 +24,7 @@ from pathlib import Path
 
 from .page_signals import THIRD_PARTY, Page
 from .signals import Signal, Target, fold
-from .url_signals import brands_in
+from .url_signals import RESTRICTED, brands_in
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +35,7 @@ _slots = threading.BoundedSemaphore(2)
 SLOT_WAIT = 5
 #: A login screen is short; a long article that mentions a brand and a password is not one.
 MAX_SCREEN_WORDS = 100
-#: Endings only verified institutions get; e-Nabız naming e-Devlet on its login screen is not an imitation.
-RESTRICTED = ('.gov.tr', '.edu.tr', '.bel.tr', '.pol.tr', '.tsk.tr', '.k12.tr', '.gov', '.mil', '.edu')
+
 
 #: Words that ask the visitor for something secret, as they appear on screen.
 ASKS = re.compile(r'\b(password|passcode|sifre\w*|parola\w*|t\.?c\.? kimlik|kart numara\w*|card number|cvv|cvc|sign ?in|log ?in'

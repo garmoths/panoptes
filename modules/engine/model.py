@@ -15,6 +15,7 @@ changes: the engine runs on rules exactly as before.
 import json
 import logging
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,9 +71,25 @@ class Model:
 _loaded: tuple[float, Model | None] = (-1.0, None)
 
 
+_override: tuple[Model | None] | None = None
+
+
+@contextmanager
+def using(model: Model | None):
+    """Judge with this model (or none) instead of the file."""
+    global _override
+    previous, _override = _override, (model,)
+    try:
+        yield
+    finally:
+        _override = previous
+
+
 def load(path: Path | None = None) -> Model | None:
     """The trained model, reloaded when the file changes; None when there is none (or it is unreadable)."""
     global _loaded
+    if _override is not None:
+        return _override[0]
     path = path or MODEL_FILE
     try:
         mtime = path.stat().st_mtime

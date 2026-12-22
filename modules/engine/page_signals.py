@@ -8,7 +8,7 @@ from rapidfuzz.distance import Levenshtein
 
 from .brands import BRANDS, Brand
 from .signals import Signal, Target, fold, parse
-from .url_signals import brands_in, is_trusted
+from .url_signals import MAIL_SOFTWARE, brands_in, is_trusted, own_mail
 
 CREDENTIAL = re.compile(r'pass|sifre|parola|e-?mail|e-?posta|user|kullanici|login|tc|kimlik|phone|telefon|gsm|otp|sms|pin|dogrulama', re.I)
 #: Fields no newsletter or contact form asks for.
@@ -132,7 +132,8 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
     heads = ' '.join(h.get_text(' ', strip=True) for h in soup.find_all(['h1', 'h2'])[:6])
     forms = ' '.join(f.get_text(' ', strip=True)[:600] for f in soup.find_all('form')[:3])
     def offsite(text: str):
-        return [b for b in brands_in(THIRD_PARTY.sub(' ', fold(text))) if t.registrable not in b.domains]
+        return [b for b in brands_in(THIRD_PARTY.sub(' ', fold(text)))
+                if t.registrable not in b.domains and not (b.name == MAIL_SOFTWARE and own_mail(t))]
     # The page's own name decides. Otherwise one brand must recur in at least two of logo,
     # headings and form: kits brand the whole page, a partner-logo wall names many once.
     zones = [set(offsite(z)) for z in (logos, heads, forms)]

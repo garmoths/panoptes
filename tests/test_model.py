@@ -189,9 +189,12 @@ def test_analyze_url_risk_follows_the_blend():
     rule_only = engine.analyze_url('https://haberler-sitesi.com/', fetch=fetch, rdap=lambda r: NOW - timedelta(days=4000), use_lists=False)
     m = engine_model.Model(['password_fields'], [(0, 0.5, 4.0, 4.0)], 4.0, [4.0], (1.0, 0.0), 1.0, {})  # always ~98%
     _install(m)
-    blended = engine.analyze_url('https://haberler-sitesi.com/', fetch=fetch, rdap=lambda r: NOW - timedelta(days=4000), use_lists=False)
-    assert rule_only.risk < 30 <= blended.risk
-    assert any(s['code'] == 'ml_model' for s in blended.signals)
+    # No evidence at all: the model may not call an ordinary site suspicious (chain.circumstantial).
+    alone = engine.analyze_url('https://haberler-sitesi.com/', fetch=fetch, rdap=lambda r: NOW - timedelta(days=4000), use_lists=False)
+    assert alone.risk == rule_only.risk < 30
+    # With some evidence (a suspicious ending) it decides how much that is worth.
+    blended = engine.analyze_url('https://haberler-sitesi.top/', fetch=fetch, rdap=lambda r: NOW - timedelta(days=4000), use_lists=False)
+    assert blended.risk > 90 and any(s['code'] == 'ml_model' for s in blended.signals)
 
 
 # ── training on a dataset ────────────────────────────────────────────

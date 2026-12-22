@@ -44,6 +44,11 @@ def isolated_runtime(tmp_path, monkeypatch):
     monkeypatch.setattr(model, 'MODEL_FILE', tmp_path / 'engine' / 'model.json')
     monkeypatch.setattr(visual, 'REFS_FILE', tmp_path / 'engine' / 'brand_visuals.json')
     monkeypatch.setattr(visual, 'LEARNED_FILE', tmp_path / 'engine' / 'visual_kits.json')
+    from modules.engine import feeds, url_model
+    monkeypatch.setattr(url_model, 'MODEL_FILE', tmp_path / 'engine' / 'url_model.npz')
+    monkeypatch.setattr(feeds, 'FEED_DIR', tmp_path / 'engine' / 'feeds')
+    from modules.dataset import self_learning
+    monkeypatch.setattr(self_learning, 'HISTORY_FILE', tmp_path / 'engine' / 'learning_history.json')
     # Never read, migrate or prune the developer's real dataset (data/dataset/).
     from modules.dataset import loop, sources, store
     monkeypatch.setattr(store, 'DATASET_DIR', tmp_path / 'dataset')

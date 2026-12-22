@@ -38,6 +38,7 @@ MIN_PER_CLASS = 30          # tuning samples per class before a model is worth f
 MIN_TEST_PER_CLASS = 10     # newest held-out samples per class for the time-based check
 TIME_SPLIT = 0.75           # older 75% train, newest 25% test
 FALSE_ALARM_COST = 2.0
+MAX_WEAKER = 0.02           # share of phishing that may slip from "dangerous" to "suspicious" with the model
 
 
 @dataclass
@@ -45,6 +46,7 @@ class Row:
     sample: Sample
     x: dict[str, float]
     rule_risk: int
+    circumstantial: bool = False    # the model may calm such a page but not raise it (engine/chain.py)
 
     @property
     def y(self) -> int:
@@ -119,8 +121,9 @@ def fit_platt(margin: np.ndarray, y: np.ndarray, steps: int = 200) -> tuple[floa
     return float(a), float(b)
 
 
-def blended(rule: np.ndarray, prob: np.ndarray, blend: float) -> np.ndarray:
-    return np.minimum((1 - blend) * rule + blend * 100 * prob, 99)
+def blended(rule: np.ndarray, prob: np.ndarray, blend: float, weak: np.ndarray) -> np.ndarray:
+    risk = np.minimum((1 - blend) * rule + blend * 100 * prob, 99)
+    return np.where(weak, np.minimum(risk, rule), risk)
 
 
 def rates(y: np.ndarray, risk: np.ndarray) -> dict:
@@ -145,6 +148,7 @@ def train(rows: list[Row], meta: dict | None = None) -> Model:
     features = sorted({f for r in rows for f in r.x})
     x, y = matrix(rows, features), np.array([r.y for r in rows], dtype=float)
     rule = np.array([r.rule_risk for r in rows], dtype=float)
+    weak = np.array([r.circumstantial for r in rows], dtype=bool)
     folds = np.array([_fold(r.sample.url) for r in rows])
     oof = np.zeros(len(rows))
     for k in range(FOLDS):
@@ -155,7 +159,7 @@ def train(rows: list[Row], meta: dict | None = None) -> Model:
         oof[test] = _raw(x[test], base_k, stumps_k)
     platt = fit_platt(oof, y)
     prob = _sigmoid(platt[0] * oof + platt[1])
-    scores = {b: rates(y, blended(rule, prob, b)) for b in BLENDS}
+    scores = {b: rates(y, blended(rule, prob, b, weak)) for b in BLENDS}
     blend = min(BLENDS, key=lambda b: (round(_cost(scores[b]), 6), b))
     base, stumps = fit_stumps(x, y)
     per_feature = np.zeros((len(rows), len(features)))
@@ -174,7 +178,7 @@ def evaluate_model(m: Model, rows: list[Row]) -> dict:
     y = np.array([r.y for r in rows], dtype=float)
     rule = np.array([r.rule_risk for r in rows], dtype=float)
     prob = np.array([m.probability(r.x) for r in rows])
-    return {'rules': rates(y, rule), 'model_only': rates(y, np.round(100 * prob)), 'combined': rates(y, blended(rule, prob, m.blend))}
+    return {'rules': rates(y, rule), 'model_only': rates(y, np.round(100 * prob)), 'combined': rates(y, blended(rule, prob, m.blend, np.array([r.circumstantial for r in rows], dtype=bool)))}
 
 
 def rows_for(samples: list[Sample]) -> list[Row]:
@@ -232,6 +236,13 @@ def accepted(r: Report) -> bool:
     rules, combined = r.time_check['rules'], r.time_check['combined']
     fp_ok = combined['false_positive_30'] <= rules['false_positive_30'] / 2 if rules['false_positive_30'] else combined['false_positive_30'] == 0
     return fp_ok and combined['detection_30'] >= rules['detection_30']
+
+
+def helps(m: Model) -> bool:
+    """For unattended training: on unseen tuning folds the blend beats the rules alone and adds no false alarm."""
+    rules, blend = m.meta['blend_scores'][str(BLENDS[0])], m.meta['blend_scores'][str(m.blend)]
+    return _cost(blend) < _cost(rules) and all(blend[k] <= rules[k] for k in ('false_positive_30', 'false_positive_60')) \
+        and blend['detection_60'] >= rules['detection_60'] - MAX_WEAKER
 
 
 def save(m: Model) -> None:

@@ -12,11 +12,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from modules.engine import chain, learning
 from modules.engine import kits as engine_kits
-from modules.engine import learning
 from modules.engine import network_signals as engine_net
 from modules.engine import score as engine
 from modules.engine import source_match as engine_source
+from modules.engine import url_model as engine_url
 from modules.engine import visual as engine_visual
 from modules.engine.features import extract as extract_features
 from modules.engine.kits import KitIndex
@@ -36,6 +37,7 @@ TAKEDOWN = re.compile(
     r"|there isn.?t a github pages site here|firebase hosting setup complete|project not found|application error"
     r'|website (is )?(expired|suspended|disabled)|this domain (name )?(has expired|is expired|may be for sale)|buy this domain'
     r'|parked (free|domain)|courtesy of (godaddy|namecheap)|apache2 (ubuntu|debian) default page|index of /'
+    r"|store is currently unavailable|form is unpublished|iis windows server|plan doesn.?t support public website"
     r'|временно недоступен|закончилась подписка|bu site askıya alındı|sayfa bulunamadı|alan adı satılıktır|bu alan adı satılık', re.I)
 
 #: Real login / payment pages: scored with the trusted-list shortcut off (see collect.HARD_NEGATIVE_SOURCES).
@@ -81,12 +83,13 @@ def signals_for(sample: Sample, *, learned: bool = True, model: bool = True, cha
     return _collect(sample, learned=learned, model=model, chained=chained)[1]
 
 
-def features_for(sample: Sample) -> tuple[dict[str, float], int]:
-    """The learned model's features for a stored sample (rules without the model) and the rule-only risk."""
+def features_for(sample: Sample) -> tuple[dict[str, float], int, bool]:
+    """The learned model's features for a stored sample (rules without the model), the rule-only risk, and whether
+    the evidence is only circumstantial (then the model may not raise the risk)."""
     t, signals, page, created = _collect(sample, model=False)
     now = datetime.fromisoformat(sample.captured_at)
     x = extract_features(t, page, signals, created=created, redirected=t.registrable != parse(sample.url).registrable, now=now)
-    return x, engine.squash(sum(s.weight for s in signals))
+    return x, engine.squash(sum(s.weight for s in signals)), chain.circumstantial(signals)
 
 
 def usable(store: Store) -> list[Sample]:
@@ -165,10 +168,13 @@ def tuning_sources(samples: list[Sample]) -> list:
 
 
 @contextmanager
-def learned_from_tuning(samples: list[Sample]):
-    """Everything the engine learns from samples, learned from the tuning half only."""
+def learned_from_tuning(samples: list[Sample], *, address: bool = True):
+    """Everything the engine learns from samples, learned from the tuning half only. When an address model is in use,
+    it is trained afresh without these samples' sites (``address=False``: the caller brings its own)."""
+    from .self_learning import train as train_addresses
+    model = train_addresses(samples) if address and engine_url.load() is not None else None
     with engine_kits.using(tuning_kits(samples)), engine_net.using_risky(*tuning_networks(samples)), \
-            engine_visual.using(tuning_visuals(samples)), engine_source.using(tuning_sources(samples)), learning.paused():
+            engine_visual.using(tuning_visuals(samples)), engine_source.using(tuning_sources(samples)), learning.paused(), engine_url.using(model):
         yield
 
 

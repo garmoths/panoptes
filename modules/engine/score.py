@@ -30,6 +30,7 @@ from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .source_match import source_signals
 from .text_signals import text_signals
+from .url_model import address_signals
 from .url_signals import SHORTENERS, brand_owned, is_trusted, url_signals
 from .visual import VisualInfo, hash_image, live_visual, visual_signals
 from .walls import is_blocked, wall_signals
@@ -294,6 +295,7 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
     else:
         browser_lookup = browser or None
     if not trust or not is_trusted(t):
+        signals += address_signals(t)
         net_future = None
         pool = ThreadPoolExecutor(1) if net_lookup else None
         if pool is not None and net_lookup is not None:
@@ -313,6 +315,8 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
             if final.registrable != t.registrable:
                 # Judge where the visitor actually lands.
                 signals += _landing(t, final, signals, trust)
+                if not trust or not is_trusted(final):
+                    signals += address_signals(final)
                 t = final
             if page.html and not is_blocked(page):   # a wall's words say nothing about the site behind it
                 signals += _content_signals(t, page)
@@ -350,7 +354,10 @@ def collect_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
         trained = learned_model.load() if model else None
         if trained is not None:
             x = extract_features(t, page, out, created=created, redirected=t.registrable != first.registrable)
-            out = _dedupe([*out, learned_model.model_signal(trained, x, sum(s.weight for s in out), K)])
+            opinion = learned_model.model_signal(trained, x, sum(s.weight for s in out), K)
+            # The model may calm any verdict, but not raise one where there is no evidence to weigh.
+            if opinion.weight < 0 or not (chained and chain.circumstantial(out)):
+                out = _dedupe([*out, opinion])
         return t, out, page, checked
     return t, settle(signals), page, checked
 

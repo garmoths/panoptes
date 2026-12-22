@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     # ── Training dataset (modules/dataset) ────────────────────────────────
     # Two runs a day (04:40 and 16:40): 2 x (400 + 150) = 1100 new samples a day.
     dataset_enabled: bool = True
+    # Retrain daily from the lists already on disk and keep the new model only if it wins (modules/dataset/self_learning.py).
+    self_learning: bool = True
     dataset_phish_per_run: int = Field(400, ge=0, le=2000)
     dataset_legit_per_run: int = Field(150, ge=0, le=2000)
     dataset_screenshots: bool = True

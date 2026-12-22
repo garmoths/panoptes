@@ -2,7 +2,7 @@
 from app.celery_app import celery_app
 from app.config import get_settings
 
-from . import collect, evaluate, loop
+from . import collect, evaluate, loop, self_learning
 from .store import Store
 
 
@@ -29,3 +29,11 @@ def propose_weekly() -> str | None:
         loop.refresh_readme()
     path = loop.weekly_proposal()
     return str(path) if path else None
+
+
+@celery_app.task(name='modules.dataset.tasks.learn', ignore_result=True, time_limit=1800, soft_time_limit=1700)
+def learn() -> str | None:
+    """Once a day, but tried every few hours: a laptop that sleeps at night still learns. Uses only files on disk."""
+    if not get_settings().self_learning or not self_learning.due():
+        return None
+    return self_learning.describe(self_learning.run())

@@ -38,6 +38,17 @@ def _brand_tokens(text: str) -> list[str]:
     return [t for t in re.split(r'[^a-z0-9]+', text) if t]
 
 
+#: Endings only verified institutions get; e-Nabız naming e-Devlet on its login screen is not an imitation.
+RESTRICTED = ('.gov.tr', '.edu.tr', '.bel.tr', '.pol.tr', '.tsk.tr', '.k12.tr', '.gov', '.mil', '.edu')
+#: Mail software under its usual name on a company's own domain (webmail.company.com) is that company's.
+MAIL_HOSTS = frozenset({'webmail', 'mail', 'cpanel', 'roundcube', 'zimbra', 'posta', 'eposta'})
+MAIL_SOFTWARE = 'Webmail / cPanel'   # the entry in BRANDS
+
+
+def own_mail(t: Target) -> bool:
+    return t.subdomain in MAIL_HOSTS and t.registrable not in SHARED_HOSTS and t.suffix.split('.')[-1] not in SUSPICIOUS_TLDS
+
+
 def brands_in(text: str, *, strict: bool = False) -> list[Brand]:
     """Brands whose keyword appears as a token, or glued inside a longer token (paypalsecure).
 
@@ -90,9 +101,10 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
 
     # Brand named in the host but the host is not the brand's.
     host_text = host_part + '.' + (t.label if not shared else '')
-    in_host = [] if own else brands_in(host_text, strict=True)
+    named = [] if own else brands_in(host_text, strict=True)
+    in_host = [b for b in named if not (b.name == MAIL_SOFTWARE and own_mail(t))]
     # A brand that only appears after undoing digit-for-letter swaps (paypa1) is a look-alike.
-    disguised = [] if own else [b for b in brands_in(host_text.translate(HOMOGLYPHS), strict=True) if b not in in_host]
+    disguised = [] if own else [b for b in brands_in(host_text.translate(HOMOGLYPHS), strict=True) if b not in named]
     for b in disguised:
         s.append(Signal('lookalike', 45, f'Alan adı "{b.name}" adını harf yerine rakam koyarak taklit ediyor.'))
     for b in in_host:
@@ -143,7 +155,8 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
         s.append(Signal('deep_subdomain', 10, 'Çok sayıda alt alan adı var; gerçek alan adı gizlenmeye çalışılıyor olabilir.'))
     if t.label.count('-') >= 2:
         s.append(Signal('hyphenated', 8, 'Alan adında çok sayıda tire var.'))
-    random_label = max((p for p in [t.label, *t.subdomain.split('.')] if p), key=len, default='')
+    # A year is no random number: ders-notlari-2024.
+    random_label = max((re.sub(r'(?<!\d)(19|20)\d\d(?!\d)', '', p) for p in [t.label, *t.subdomain.split('.')] if p), key=len, default='')
     if len(random_label) >= 10 and _entropy(random_label) > 3.4 and sum(ch.isdigit() for ch in random_label) >= 2:
         s.append(Signal('random_label', 18, 'Alan adı rastgele üretilmiş gibi görünüyor.'))
     lures = [] if own else [w for w in LURE_WORDS if w in t.host or w in t.path]
