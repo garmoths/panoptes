@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { claimsFor, detectKind, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
+import { authLine, claimsFor, detectKind, readFile, sendFeedback, toVerdict, type CheckResponse } from './analyze'
 
 const base: CheckResponse = { kind: 'url', risk: 0, level: 'safe', signals: [], listed_in: [], target: 'x.com', reachable: true, title: '', checked: ['url', 'brand'] }
 
@@ -67,5 +67,19 @@ describe('readFile', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(readFile({ size: 8_000_001 } as Blob)).rejects.toThrow('8 MB')
     expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('authLine', () => {
+  const sender = { name: '', address: 'a@b.top', reply_to: '', spf: 'pass', dkim: 'none', dmarc: 'unknown' } as const
+  it('names what could not be checked instead of calling it a failure', () => {
+    expect(authLine(sender)).toBe('SPF geçti · DKIM kayıt yok · DMARC kontrol edilemedi')
+  })
+  it('is empty without headers', () => {
+    expect(authLine(null)).toBeNull()
+    expect(authLine({ ...sender, spf: 'unknown', dkim: 'unknown' })).toBeNull()
+  })
+  it('recognises raw e-mail source', () => {
+    expect(detectKind('Delivered-To: a@b.com')).toBe('email')
   })
 })

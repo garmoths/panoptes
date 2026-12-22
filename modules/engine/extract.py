@@ -1,4 +1,4 @@
-"""Turn a file into text the engine can judge: a QR code or a screenshot.
+"""Turn a file into text the engine can judge: a QR code, a screenshot or a saved e-mail.
 
 The caller shows the text before checking it, because OCR can confuse l/1 or o/0 and the user
 knows what the message said. Files are handled in memory and never written to disk.
@@ -18,6 +18,8 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageStat
 
 from app.config import DATA_DIR
+
+from .sender import looks_like_email, parse_email
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +51,7 @@ class Unreadable(ValueError):
 @dataclass
 class Extracted:
     text: str
-    source: str            # qr | image
+    source: str            # qr | image | email
     truncated: bool = False
 
 
@@ -68,7 +70,7 @@ def open_image(data: bytes) -> Image.Image:
     except Unreadable:
         raise
     except Exception as exc:
-        raise Unreadable('Görüntü açılamadı. PNG, JPEG ya da WebP dosyası yükle.') from exc
+        raise Unreadable('Görüntü açılamadı. PNG, JPEG, WebP ya da .eml dosyası yükle.') from exc
 
 
 def read_qr(img: Image.Image) -> list[str]:
@@ -173,6 +175,12 @@ def from_image(data: bytes) -> Extracted:
 def from_file(data: bytes) -> Extracted:
     if not data:
         raise Unreadable('Dosya boş.')
+    head = data[:4096]
+    if b'\0' not in head and looks_like_email(head.decode('utf-8', 'replace').lstrip('\ufeff')):
+        mail = parse_email(data.removeprefix(b'\xef\xbb\xbf'))
+        if mail is None:
+            raise Unreadable('E-postada gönderen bilgisi bulunamadı.')
+        return _limited(mail.as_text(), 'email')
     return from_image(data)
 
 

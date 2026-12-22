@@ -73,7 +73,8 @@ Each module follows the same split:
 | `page_signals.py` | the fetched HTML (`app/outbound.py`, SSRF-safe) | brand login form off-brand, card fields, form posting to another site, Telegram/Discord exfiltration, homoglyph titles, wallet-drain wording, redirect stubs |
 | `domain_signals.py` | RDAP registration date (IANA bootstrap, cached) | domain registered days ago |
 | `text_signals.py` | the words of an SMS or e-mail | cargo/penalty/reward scenarios, urgency, requests for passwords or codes, brand named while the link goes elsewhere |
-| `extract.py` | an uploaded image | QR codes (zxing-cpp), Turkish OCR (Tesseract); returns text for the user to confirm, never a verdict |
+| `sender.py` | e-mail headers | brand name on a foreign address, spoofed brand domain (DMARC fail), Reply-To elsewhere; missing headers are `unknown`, a pass never lowers the score |
+| `extract.py` | an uploaded image or `.eml` | QR codes (zxing-cpp), Turkish OCR (Tesseract), decoded mail; returns text for the user to confirm, never a verdict |
 | `feedback.py` | wrong-verdict reports | address only; reaches the dataset as `user_report` after an admin approves it |
 | `brands.py` | ~140 brands with the domains they own, the shared-host list and the trusted-domain list | |
 

@@ -59,7 +59,7 @@ BRANDS: tuple[Brand, ...] = (
     _b('Apple', 'apple.com icloud.com me.com', 'apple icloud appleid itunes'),
     _b('Microsoft', 'microsoft.com live.com outlook.com office.com office365.com microsoftonline.com sharepoint.com onedrive.com cloud.microsoft', 'microsoft outlook office365 onedrive sharepoint hotmail'),
     _b('Google', 'google.com gmail.com youtube.com', 'google gmail'),
-    _b('Meta', 'facebook.com fb.com meta.com', 'facebook'),
+    _b('Meta', 'facebook.com fb.com meta.com facebookmail.com', 'facebook'),
     _b('Instagram', 'instagram.com', 'instagram'),
     _b('WhatsApp', 'whatsapp.com whatsapp.net', 'whatsapp'),
     _b('Netflix', 'netflix.com', 'netflix'),

@@ -23,6 +23,18 @@ class SignalOut(BaseModel):
     group: str = Field(description='url, brand, content or age')
 
 
+AuthResult = Literal['pass', 'fail', 'none', 'unknown']
+
+
+class SenderOut(BaseModel):
+    name: str
+    address: str
+    reply_to: str
+    spf: AuthResult = Field(description="As the receiving server wrote it; 'none': the domain publishes no record; 'unknown': header missing")
+    dkim: AuthResult
+    dmarc: AuthResult
+
+
 class CheckResponse(BaseModel):
     kind: str = Field(description='url, sms or email')
     risk: int = Field(ge=0, le=100, description="Panoptes' own score; 0 harmless, 100 certainly malicious")
@@ -31,6 +43,7 @@ class CheckResponse(BaseModel):
     listed_in: list[str] = Field(description='Public phishing feeds that also list this URL (confirmation)')
     target: str = Field(description='Host that was judged, after redirects')
     url: str = Field(default='', description='The judged address as written in the input; for a message, its riskiest link')
+    sender: SenderOut | None = Field(default=None, description='Only for an e-mail with a From header')
     reachable: bool | None = None
     title: str = ''
     checked: list[str] = Field(description='Engine groups that ran (a group missing here was not evaluated)')
@@ -44,15 +57,15 @@ def check(body: CheckRequest) -> dict:
 
 class ExtractResponse(BaseModel):
     text: str = Field(description='What was read. Show it to the user before checking it: OCR can misread letters.')
-    source: str = Field(description='qr or image')
+    source: str = Field(description='qr, image or email')
     truncated: bool = Field(description='True when the text was cut to the 20000 characters /check accepts')
 
 
-@router.post('/extract', response_model=ExtractResponse, summary='Read a QR code or a screenshot',
+@router.post('/extract', response_model=ExtractResponse, summary='Read a QR code, a screenshot or a saved e-mail',
              openapi_extra={'requestBody': {'required': True, 'content': {
                  'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
 async def extract_text(request: Request) -> dict:
-    """Send the file itself as the body (PNG, JPEG or WebP, up to 8 MB). It is read in memory and never stored.
+    """Send the file itself as the body (PNG, JPEG, WebP or .eml, up to 8 MB). It is read in memory and never stored.
 
     A raw body on purpose: multipart parsing spools large uploads to a temporary file on disk.
     """

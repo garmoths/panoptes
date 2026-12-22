@@ -24,6 +24,7 @@ from .domain_signals import domain_created, domain_registrar, domain_signals
 from .features import extract as extract_features
 from .network_signals import NetInfo, network_info, network_signals
 from .page_signals import Page, page_signals
+from .sender import parse_email, sender_signals
 from .signals import Signal, Target, extract_urls, parse  # noqa: F401
 from .text_signals import text_signals
 from .url_signals import brand_owned, is_trusted, url_signals
@@ -92,6 +93,7 @@ class Result:
     title: str = ''
     checked: list[str] = field(default_factory=list)  # engine groups that actually ran
     url: str = ''                  # the address that was judged, as it was written
+    sender: dict[str, str] | None = None   # e-mails with a From header: who sent it and SPF/DKIM/DMARC
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -250,10 +252,18 @@ def analyze_url(url: str, *, fetch: Fetcher = fetch_page, rdap: Rdap = domain_cr
 
 
 def analyze_text(text: str, kind: str, **kw) -> Result:
-    urls = extract_urls(text)
-    own = apply_learned(text_signals(text, urls))
+    mail = parse_email(text) if kind == 'email' else None
+    if mail:
+        # Headers are not the message: relay hosts and the recipient's address are no evidence.
+        text, urls = f'{mail.name}\n{mail.subject}\n{mail.body}', mail.urls
+        own = apply_learned(text_signals(text, urls) + sender_signals(mail))
+        urls = [*urls[:3], mail.domain]
+    else:
+        urls = extract_urls(text)
+        own = apply_learned(text_signals(text, urls))
+        urls = urls[:3]
     best: Result | None = None
-    for u in urls[:3]:
+    for u in urls:
         r = analyze_url(u, **kw)
         if best is None or r.risk > best.risk:
             best = r
@@ -267,4 +277,4 @@ def analyze_text(text: str, kind: str, **kw) -> Result:
         risk = max(risk, best.risk)
     checked = sorted({'content', 'brand', *(best.checked if best else [])})
     return Result(kind, risk, level_for(risk), signals, listed, best.target if best else '', best.reachable if best else None,
-                  best.title if best else '', checked, best.url if best else '')
+                  best.title if best else '', checked, best.url if best else '', mail.summary() if mail else None)

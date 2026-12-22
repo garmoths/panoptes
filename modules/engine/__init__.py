@@ -4,6 +4,7 @@
     analyze('https://garanti-guvenlik.top/giris')  # -> Result(risk=..., signals=[...], listed_in=[...])
 """
 from .score import Result, analyze_text, analyze_url
+from .sender import looks_like_email
 from .signals import extract_urls
 
 
@@ -11,7 +12,7 @@ def detect_kind(text: str) -> str:
     t = text.strip()
     if not any(c.isspace() for c in t) and extract_urls(t):
         return 'url'
-    if t.lower().startswith(('from:', 'kimden:', 'subject:', 'konu:')) or len(t) > 400 or t.count('\n') > 6:
+    if looks_like_email(t) or len(t) > 400 or t.count('\n') > 6:
         return 'email'
     return 'sms'
 

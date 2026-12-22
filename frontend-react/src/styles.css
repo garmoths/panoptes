@@ -108,6 +108,10 @@ kbd { font: 500 11px var(--mono); color: var(--faint); letter-spacing: .04em; }
 .box button:active { transform: scale(.98); }
 .box button:disabled { background: #1c1c20; color: var(--faint); cursor: default; }
 
+.sender { margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.sender b { color: var(--soft); font-weight: 500; }
+.sender summary { cursor: pointer; }
+.sender details p, .sender p { margin-top: 6px; }
 
 .note { margin-top: 14px; font-size: 14px; color: var(--soft); }
 .examples { margin-top: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

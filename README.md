@@ -43,6 +43,7 @@ Paste a link, an SMS or an e-mail. The engine (`modules/engine/`) collects signa
 - **Brand impersonation**: the page or URL names a brand (Garanti BBVA, e-Devlet, PTT, PayPal, … ~140 brands) but is not served from that brand's domains. A login form on `garantibbva.com.tr` is fine; the same form on `garanti-guvenlik.top` is not.
 - **Look-alike domains**: `paypa1`, `ziraatbnk`, punycode, brand names on free hosting (blogspot, pages.dev, weebly, …).
 - **Page behaviour**: card or password fields, forms that post to another site or a Telegram bot, homoglyph titles, wallet-drain wording, redirect stubs.
+- **E-mail sender**: a brand in the From name on a foreign address, SPF/DKIM/DMARC as the receiving server recorded them, Reply-To going elsewhere. A pass never lowers the score.
 - **Domain age** from RDAP, no WHOIS key needed.
 - **Phishing kits**: DOM, asset, form and exfiltration fingerprints shared by many phishing sites and never seen on a legitimate one (`dataset-kits`).
 - **Cloaking**: a second fetch as a Turkish iPhone; a page that hides its login form from desktop visitors is judged on what the victim sees.
@@ -71,7 +72,7 @@ Held-out half: 122 phishing / 94 legitimate pages.
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v2/check` | Check a link, SMS or e-mail; returns `risk`, `level`, `signals[]`, `listed_in[]` |
-| `POST /api/v2/check/extract` | Read a QR code or a screenshot (raw body, up to 8 MB, never stored); returns the text to confirm before checking |
+| `POST /api/v2/check/extract` | Read a QR code, a screenshot or an `.eml` file (raw body, up to 8 MB, never stored); returns the text to confirm before checking |
 | `POST /api/v2/check/feedback` | Report a wrong verdict without an account; stores the address only, an admin reviews it |
 | `GET /api/v2/check/feeds` | Sizes of the mirrored public feeds |
 | `/api/v2/crawler/*` | Discovery crawler with human review (admin) |

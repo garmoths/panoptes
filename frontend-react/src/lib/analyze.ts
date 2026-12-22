@@ -9,6 +9,17 @@ export type Group = 'url' | 'brand' | 'content' | 'age'
 
 export interface Signal { code: string; weight: number; reason: string; group: Group }
 
+export type AuthResult = 'pass' | 'fail' | 'none' | 'unknown'
+export interface Sender { name: string; address: string; reply_to: string; spf: AuthResult; dkim: AuthResult; dmarc: AuthResult }
+
+const AUTH_LABEL: Record<AuthResult, string> = { pass: 'geçti', fail: 'başarısız', none: 'kayıt yok', unknown: 'kontrol edilemedi' }
+
+/** "SPF geçti · DKIM geçti · DMARC başarısız", or null when the headers are missing altogether. */
+export function authLine(s: Sender | null): string | null {
+  if (!s || (s.spf === 'unknown' && s.dkim === 'unknown' && s.dmarc === 'unknown')) return null
+  return (['spf', 'dkim', 'dmarc'] as const).map(k => `${k.toUpperCase()} ${AUTH_LABEL[s[k]]}`).join(' · ')
+}
+
 export interface Verdict {
   kind: InputKind
   level: Level
@@ -26,11 +37,13 @@ export interface Verdict {
   /** The judged address, as written; '' when the message has no link. */
   url: string
   reachable: boolean | null
+  /** Only for an e-mail with a From header. */
+  sender: Sender | null
 }
 
 export interface CheckResponse {
   kind: InputKind; risk: number; level: Exclude<Level, 'unknown'>; signals: Signal[]
-  listed_in: string[]; target: string; url?: string; reachable: boolean | null; title: string; checked: Group[]
+  listed_in: string[]; target: string; url?: string; sender?: Sender | null; reachable: boolean | null; title: string; checked: Group[]
 }
 
 const API = import.meta.env.VITE_API_BASE_URL || '/api/v2'
@@ -41,7 +54,7 @@ export const FEEDS = ['OpenPhish', 'PhishTank', 'Phishing Army'] as const
 export function detectKind(text: string): InputKind {
   const t = text.trim()
   if (!/\s/.test(t) && URL_RE.test(t)) return 'url'
-  if (/^(from|subject|kimden|konu|to|date):/im.test(t) || t.length > 400 || t.split('\n').length > 6) return 'email'
+  if (/^(delivered-to|return-path|received|authentication-results|reply-to):/i.test(t) || /^(from|subject|kimden|konu|to|date):/im.test(t) || t.length > 400 || t.split('\n').length > 6) return 'email'
   return 'sms'
 }
 
@@ -59,7 +72,7 @@ export function toVerdict(d: CheckResponse): Verdict {
     kind: d.kind, level, risk: d.risk, headline: HEADLINES[level],
     reasons: d.signals.filter(s => s.weight > 0).map(s => s.reason).slice(0, 6),
     reassurances: d.signals.filter(s => s.weight < 0).map(s => s.reason),
-    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, url: d.url ?? '', reachable: d.reachable,
+    signals: d.signals, listedIn: d.listed_in, checked: d.checked, target: d.target, url: d.url ?? '', sender: d.sender ?? null, reachable: d.reachable,
   }
 }
 
@@ -80,7 +93,7 @@ export async function analyze(text: string, signal?: AbortSignal): Promise<Verdi
   return toVerdict(await parse<CheckResponse>(r))
 }
 
-export interface Extracted { text: string; source: 'qr' | 'image'; truncated: boolean }
+export interface Extracted { text: string; source: 'qr' | 'image' | 'email'; truncated: boolean }
 
 const MAX_FILE = 8_000_000
 

@@ -13,10 +13,12 @@ _extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)  # bundled
 #: Which of the engine's "eyes" produced a signal; the UI shows one tag per group.
 GROUPS = {
     'brand': {'brand_in_host', 'brand_in_path', 'lookalike', 'brand_other_tld', 'brand_login_offsite', 'brand_on_page',
-              'brand_login_title', 'mirrors_brand', 'brand_text_offsite', 'homoglyph_title', 'visual_brand'},
+              'brand_login_title', 'mirrors_brand', 'brand_text_offsite', 'homoglyph_title', 'visual_brand',
+              'sender_brand', 'sender_spoofed'},
     'content': {'card_form', 'password_form', 'form_offsite', 'form_php_drop', 'telegram_exfil', 'obfuscated_js', 'bare_login',
                 'hidden_from_search', 'crypto_drain', 'document_lure', 'redirect_stub', 'urgency', 'threat', 'reward', 'cargo',
-                'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking', 'ml_model'},
+                'payment', 'credential_ask', 'click_to', 'kit_match', 'cloaking', 'ml_model',
+                'dmarc_fail', 'reply_to_differs'},
     # Domain age and infrastructure (certificate, hosting network): one 'eye' in the UI.
     'age': {'new_domain', 'young_domain', 'old_domain', 'new_certificate', 'bulk_certificate', 'risky_hosting',
             'free_dns', 'risky_dns'},

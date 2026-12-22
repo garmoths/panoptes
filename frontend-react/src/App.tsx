@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import type { Phase } from './coin/engine'
-import { analyze, detectKind, readFile, type Extracted, type InputKind, type Verdict } from './lib/analyze'
+import { analyze, authLine, detectKind, readFile, type Extracted, type InputKind, type Verdict } from './lib/analyze'
 import Feedback from './Feedback'
 import Sections from './Sections'
 import Wordmark from './Wordmark'
@@ -20,6 +20,7 @@ const EXAMPLES: { label: string; text: string }[] = [
 const READ_NOTE: Record<Extracted['source'], string> = {
   qr: 'QR kodun içinde bu var. Kontrol etmek için Enter\'a bas.',
   image: 'Görüntüden bunu okuduk. Harfler karışabilir; özellikle linki karşılaştır, sonra kontrol et.',
+  email: 'E-postayı okuduk. Kontrol etmek için Enter\'a bas.',
 }
 
 const REPO = 'https://github.com/garmoths/panoptes'
@@ -38,6 +39,18 @@ function ScoreRing({ value }: { value: number }) {
       </svg>
       <span><b>{value}</b><i>/100</i></span>
     </div>
+  )
+}
+
+/** SPF/DKIM/DMARC of an e-mail; without the headers, how to get them. */
+function SenderCheck({ verdict }: { verdict: Verdict }) {
+  const line = authLine(verdict.sender)
+  if (line) return <p className="sender">Gönderen: <b>{verdict.sender?.address}</b><br />{line}. Geçmesi e-postanın güvenli olduğu anlamına gelmez.</p>
+  return (
+    <details className="sender">
+      <summary>Gönderenin kimliği kontrol edilemedi. Nasıl kontrol ettirebilirim?</summary>
+      <p>E-postayı dosya olarak indir ve buraya bırak. <b>Gmail:</b> üç nokta, “Orijinali göster”, “Orijinali indir”. <b>Outlook:</b> üç nokta, “Kaydet” ya da “İndir”. Dosya .eml olmalı.</p>
+    </details>
   )
 }
 
@@ -183,13 +196,13 @@ export default function App() {
                         Yapıştır
                       </button>
                     )}
-                    <button type="button" className="paste" onClick={() => picker.current?.click()} aria-label="QR kod ya da ekran görüntüsü seç">
+                    <button type="button" className="paste" onClick={() => picker.current?.click()} aria-label="QR kod, ekran görüntüsü ya da e-posta dosyası seç">
                       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><circle cx="6" cy="6.5" r="1" /><path d="M3 11.5l3-2.5 2 1.5 2.5-3 3 3" /></svg>
-                      QR / görüntü
+                      QR / dosya
                     </button>
                   </span>
                 )}
-              <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp"
+              <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp,.eml,message/rfc822"
                 onChange={e => { void readUpload(e.target.files?.[0]); e.target.value = '' }} />
               <span className="actions">
                 {text.trim() && phase !== 'scanning' && <kbd aria-hidden="true">Enter ↵</kbd>}
@@ -232,6 +245,7 @@ export default function App() {
                     )}
                   </ul>
                 )}
+                {result.kind === 'email' && <SenderCheck verdict={result} />}
                 {result.reasons.length === 0 && result.reassurances.length > 0 && <ul className="good">{result.reassurances.map(r => <li key={r}>{r}</li>)}</ul>}
                 {result.level === 'unknown' && <p className="summary">Sayfaya ulaşılamadı ve adreste belirgin bir işaret yok.</p>}
                 <p className="advice">
