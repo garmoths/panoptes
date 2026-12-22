@@ -73,7 +73,7 @@ def test_a_brands_own_page_is_never_flagged_for_it():
 
 def test_combining_is_order_independent_and_leaves_other_signals_alone():
     assert combine(HOSTED) == combine(HOSTED[::-1])
-    plain = [sig('password_form', 10), sig('no_tls', 6)]
+    plain = [sig('card_form', 12), sig('no_tls', 6)]
     assert combine(plain) == plain
 
 
@@ -148,3 +148,9 @@ def test_an_unreadable_memory_is_ignored():
     learning.LEARNED_FILE.parent.mkdir(parents=True, exist_ok=True)
     learning.LEARNED_FILE.write_text('{bozuk')
     assert learning.learned() == []
+
+
+def test_a_login_form_alone_is_not_suspicious_but_counts_next_to_evidence():
+    form = [sig('bare_login', 8), sig('password_form', 6), sig('lure_words', 6)]
+    assert score.level_for(score.squash(total(combine(form)))) == 'safe'
+    assert total(combine([*form, sig('young_domain', 15)])) == 35

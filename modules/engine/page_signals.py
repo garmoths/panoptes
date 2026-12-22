@@ -8,7 +8,7 @@ from rapidfuzz.distance import Levenshtein
 
 from .brands import BRANDS, Brand
 from .signals import Signal, Target, fold, parse
-from .url_signals import MAIL_SOFTWARE, brands_in, is_trusted, own_mail
+from .url_signals import MAIL_SOFTWARE, belongs, brands_in, is_trusted, own_mail
 
 CREDENTIAL = re.compile(r'pass|sifre|parola|e-?mail|e-?posta|user|kullanici|login|tc|kimlik|phone|telefon|gsm|otp|sms|pin|dogrulama', re.I)
 #: Fields no newsletter or contact form asks for.
@@ -132,8 +132,10 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
     heads = ' '.join(h.get_text(' ', strip=True) for h in soup.find_all(['h1', 'h2'])[:6])
     forms = ' '.join(f.get_text(' ', strip=True)[:600] for f in soup.find_all('form')[:3])
     def offsite(text: str):
-        return [b for b in brands_in(THIRD_PARTY.sub(' ', fold(text)))
-                if t.registrable not in b.domains and not (b.name == MAIL_SOFTWARE and own_mail(t))]
+        named = brands_in(THIRD_PARTY.sub(' ', fold(text)))
+        if any(belongs(t, b) for b in named):
+            return []   # the brand itself ("Garanti BBVA" also reads as BBVA)
+        return [b for b in named if not (b.name == MAIL_SOFTWARE and own_mail(t))]
     # The page's own name decides. Otherwise one brand must recur in at least two of logo,
     # headings and form: kits brand the whole page, a partner-logo wall names many once.
     zones = [set(offsite(z)) for z in (logos, heads, forms)]
@@ -154,7 +156,7 @@ def page_signals(t: Target, page: Page) -> list[Signal]:
         s.append(Signal('brand_on_page', 10, f'Sayfada "{page.brands[0].name}" geçiyor ama site ona ait değil.'))
     if has_password and not page.brands:
         fake = misspelled_brand(title)
-        if fake and t.registrable not in fake.domains:
+        if fake and not belongs(t, fake):
             s.append(Signal('brand_misspelled', 30, f'Başlıkta "{fake.name}" adı bir harf farkla yazılmış ve sayfa şifre istiyor.'))
     if cards:
         s.append(Signal('card_form', 12, 'Sayfa kart numarası / CVV gibi ödeme bilgileri istiyor.'))

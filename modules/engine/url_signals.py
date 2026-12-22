@@ -6,6 +6,7 @@ from collections import Counter
 
 from rapidfuzz.distance import Levenshtein
 
+from .brand_links import vouched
 from .brands import BRANDS, SHARED_HOSTS, USER_CONTENT_HOSTS, Brand, known_good
 from .signals import Signal, Target
 
@@ -72,6 +73,11 @@ def is_trusted(t: Target) -> bool:
     return t.registrable in known_good() and t.registrable not in SHARED_HOSTS and t.host not in USER_CONTENT_HOSTS
 
 
+def belongs(t: Target, b: Brand) -> bool:
+    """The site is the brand's own, or a side site the brand itself links to (brand_links.py)."""
+    return t.registrable in b.domains or vouched(b.name, t.registrable)
+
+
 def brand_owned(t: Target) -> bool:
     """The host is one of a brand's own domains (core rule: a brand on its own domain is never abuse).
     Shared hosting never counts: a page on vercel.app is not Vercel's."""
@@ -102,7 +108,7 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
     # Brand named in the host but the host is not the brand's.
     host_text = host_part + '.' + (t.label if not shared else '')
     named = [] if own else brands_in(host_text, strict=True)
-    in_host = [b for b in named if not (b.name == MAIL_SOFTWARE and own_mail(t))]
+    in_host = [b for b in named if not belongs(t, b) and not (b.name == MAIL_SOFTWARE and own_mail(t))]
     # A brand that only appears after undoing digit-for-letter swaps (paypa1) is a look-alike.
     disguised = [] if own else [b for b in brands_in(host_text.translate(HOMOGLYPHS), strict=True) if b not in named]
     for b in disguised:
@@ -137,7 +143,7 @@ def url_signals(t: Target, *, trust: bool = True) -> list[Signal]:
 
         for b in BRANDS:
             hit = next((d for d in b.domains if near(d.split('.')[0])), None)
-            if hit:
+            if hit and not belongs(t, b):
                 s.append(Signal('lookalike', 45, f'{t.registrable}, {hit} adresine çok benziyor (taklit alan adı).'))
                 break
 

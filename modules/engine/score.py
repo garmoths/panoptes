@@ -198,7 +198,9 @@ def _landing(first: Target, final: Target, signals: list[Signal], trust: bool) -
         s += _bait_redirect(first, final, signals)
     # A brand's spare spelling that forwards to its own front page is the brand protecting its name.
     own_spare = front and brand_owned(final) and codes & BAIT <= {'lookalike', 'brand_in_host'}
-    if any(x.code in ('decoy_redirect', 'bait_redirect') for x in s) or (codes & BAIT and not own_spare):
+    # An address the learned model finds clearly phishing-like is no better for where it forwards to.
+    typical = any(x.code == 'url_model' and x.weight >= 11 for x in signals)
+    if typical or any(x.code in ('decoy_redirect', 'bait_redirect') for x in s) or (codes & BAIT and not own_spare):
         s = [x for x in s if x.code != 'trusted_domain']
     return s
 

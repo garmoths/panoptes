@@ -35,6 +35,7 @@ from app.outbound import safe_get
 from .brands import BRANDS, Brand
 from .page_signals import Page
 from .signals import Signal, Target
+from .url_signals import belongs
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +310,7 @@ def visual_signals(t: Target, info: VisualInfo | None) -> list[Signal]:
         return []
     ref, what = found
     b = brand(ref.brand)
-    if b is None or t.registrable in b.domains:
+    if b is None or belongs(t, b):
         return []   # the brand on its own domain
     looks = 'giriş sayfasına' if what == 'page' else 'logosunu/simgesini kullanıyor ve'
     if what == 'page':

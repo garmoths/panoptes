@@ -2,7 +2,7 @@
 
 ``run()`` (daily, or ``python -m app.cli learn``) uses only what is already on disk:
 
-1. rebuild the kit and source-code indexes from the dataset;
+1. rebuild the kit and source-code indexes from the dataset, and the side sites brands link to;
 2. fit a new address model (``modules/engine/url_model.py``) on the current phishing lists;
 3. let *no model*, *the current model* and *the new model* compete on the dataset, and keep the winner;
 4. refit the page model (``model.py``) on top, and keep it only if it beats the rules on folds it has not seen.
@@ -20,7 +20,7 @@ import hashlib
 import html
 import json
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin
 
@@ -28,12 +28,13 @@ import numpy as np
 from bs4 import BeautifulSoup
 
 from app.config import DATA_DIR
+from modules.engine import brand_links as vouching
 from modules.engine import feeds, url_model
 from modules.engine import model as engine_page_model
-from modules.engine.brands import known_good
+from modules.engine.brands import BRANDS, known_good
 from modules.engine.signals import parse
 from modules.engine.url_model import SIZE, TIERS, UrlModel, on_shared_host, pieces
-from modules.engine.url_signals import SHORTENERS, is_trusted
+from modules.engine.url_signals import SHORTENERS, brand_owned, is_trusted
 
 from . import honest_pages, sources
 from . import model as page_model
@@ -104,6 +105,32 @@ def honest_urls(samples: list[Sample]) -> dict[str, list[str]]:
             except ValueError:
                 continue
     return out
+
+
+def brand_links(samples: list[Sample]) -> dict[str, set[str]]:
+    """The sites each brand links to from its own pages (engine/brand_links.py).
+
+    Only links to a domain itself count: a link to shop.azurefd.net must not vouch for a service where anybody can
+    open a subdomain. Domains several brands link to are suppliers (analytics, regulators), not side sites."""
+    listed = phishing_urls()
+    out: dict[str, set[str]] = defaultdict(set)
+    for s in samples:
+        base = s.final_url or s.url
+        home = parse(base)
+        brand = next((b for b in BRANDS if home.registrable in b.domains), None) if s.label == 0 and brand_owned(home) else None
+        if brand is None:
+            continue
+        for a in BeautifulSoup(s.html, 'html.parser').find_all('a', href=True):
+            try:
+                link = urljoin(base, str(a['href']).strip())
+                t = parse(link)
+            except ValueError:
+                continue
+            if link.startswith(('http://', 'https://')) and t.suffix and t.subdomain in ('', 'www') and not on_shared_host(t) and not is_trusted(t) \
+                    and t.registrable not in SHORTENERS and t.registrable not in listed:
+                out[brand.name].add(t.registrable)
+    times = Counter(d for domains in out.values() for d in domains)
+    return {b: {d for d in domains if times[d] == 1} for b, domains in out.items()}
 
 
 def _fit(rows: list[np.ndarray], y: np.ndarray) -> tuple[np.ndarray, float]:
@@ -198,6 +225,9 @@ def run(store: Store | None = None) -> dict:
     if any(s.label == 1 for s in samples):
         built = kits.build_and_save(store)
         result |= {'kits': built['kits'], 'known_sources': built['known_sources']}
+    links = brand_links(samples)
+    vouching.save(links)
+    result['vouched_sites'] = sum(map(len, links.values()))
     new, current = train(samples), url_model.load()
     result['url_model'] = new.meta if new else None
     tuning = [s for s in samples if not evaluate.held_out(s.url)]
@@ -222,7 +252,7 @@ def run(store: Store | None = None) -> dict:
 
 def describe(r: dict) -> str:
     names = {'none': 'modelsiz', 'current': 'eski model', 'new': 'yeni model'}
-    lines = [f"{r['samples']} örnek; {r.get('kits', 0)} kit, {r.get('known_sources', 0)} kaynak kodu izi yenilendi."]
+    lines = [f"{r['samples']} örnek; {r.get('kits', 0)} kit, {r.get('known_sources', 0)} kaynak kodu izi, {r.get('vouched_sites', 0)} marka yan sitesi yenilendi."]
     if r['url_model'] is None:
         return '\n'.join([*lines, 'Adres modeli eğitilmedi: listelerde yeterli adres yok (önce listeleri indir: ./run.sh).'])
     m = r['url_model']

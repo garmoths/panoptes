@@ -24,7 +24,7 @@ from pathlib import Path
 
 from .page_signals import THIRD_PARTY, Page
 from .signals import Signal, Target, fold
-from .url_signals import RESTRICTED, brands_in
+from .url_signals import RESTRICTED, belongs, brands_in
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def screen_signals(t: Target, page: Page | None, text: str) -> list[Signal]:
     if t.host.endswith(RESTRICTED) or len(seen.split()) > MAX_SCREEN_WORDS or not ASKS.search(seen):
         return []
     brands = brands_in(THIRD_PARTY.sub(' ', seen), strict=True)
-    if any(t.registrable in b.domains for b in brands):
+    if any(belongs(t, b) for b in brands):
         return []   # the brand itself ("Garanti BBVA" also reads as BBVA)
     # A wall of partner or "sign in with" logos names many brands; a copy of a login page names one.
     if not brands or len(brands) > 2 or (page is not None and page.brands):
